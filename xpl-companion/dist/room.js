@@ -7,6 +7,7 @@ function createStockRoom(host,openShelf){
  scene.background=new T.Color(0x171d1d);scene.fog=new T.FogExp2(0x1d2829,.034);
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+ let slot=null;const stockParts=[],hiddenMatrix=new T.Matrix4().makeScale(0,0,0);
  const V=(...a)=>new T.Vector3(...a),mats=new Map(),batches=new Map(),targets=[],badges=[];
  let seed=391;const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
  function texture(kind){
@@ -29,7 +30,7 @@ function createStockRoom(host,openShelf){
   if(!mats.has(key))mats.set(key,kind==='lit'?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.83,map:kind==='wood'?grain:kind==='stone'?stone:null}));
   if(!batches.has(key))batches.set(key,{geo,mat:mats.get(key),items:[]});
   const obj=new T.Object3D();obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.y=rot;
-  parent.add(obj);batches.get(key).items.push(obj);return obj
+  obj.userData.slot=slot;parent.add(obj);batches.get(key).items.push(obj);return obj
  }
  const box=(...a)=>shape(scene,...a);
  function cylinder(p,x,y,z,r,h,col,axis='y'){
@@ -89,6 +90,8 @@ function createStockRoom(host,openShelf){
   for(const j of [-1,1])b(x+j*w*.35,y+h/2,z+d/2,.036,h,.026,0x343835);
   b(x,y+h*.55,z+d/2+.01,w*.26,h*.2,.018,0xc8b78f)
  }
+ const medical=typeof makeMedicalStock==='function'?makeMedicalStock(T,renderer):new Map();
+ const display=[];
  function rack(i,x,z,angle,w){
   const p=new T.Group();p.position.set(x,0,z);p.rotation.y=angle;scene.add(p);
   const b=(...a)=>shape(p,...a),accent=['#f6ca80','#f8a384','#abd5df','#c3d99c'][i];
@@ -100,8 +103,20 @@ function createStockRoom(host,openShelf){
    const y=.16+n*.59;
    b(0,y,0,w,.087,.86,0xa5855e,'wood');b(0,y-.058,.404,w,.053,.045,0x46382b);
    for(const a of [-1,1])cylinder(p,a*(w/2-.09),y,.44,.018,.02,0xc2b9a7,'z');
+   if(i===1&&medical.size){
+    const name=['Bandage','AI-2','CMS','Bandage'][n],model=medical.get(name);
+    const count=n===0?5:4;
+    for(let k=0;k<count;k++){
+     const item=model.clone();
+     item.position.set((k-(count-1)/2)*(name==='Bandage'?.46:.61),y+.045,.14+.044*Math.sin(k*13+n));
+     item.rotation.y=.18+Math.sin(k*17+n)*.16;
+     item.visible=false;p.add(item);display.push({item,name,index:k+(n===3?5:0)})
+    }
+    continue
+   }
    const count=i===3?2:n===0?3:i===0?8:4,step=(w-.17)/count;
    for(let j=0;j<count;j++){
+    slot={rack:i,level:(j*4+n)/(count*4)};
     const xx=(j-(count-1)/2)*step,yy=y+.047,zz=.04+rnd()*.13,h=.28+rnd()*.19,col=palette[Math.floor(rnd()*palette.length)];
     if(i===0&&n>0){
      const r=step*.35;cylinder(p,xx,yy+h*.43,zz,r,h*.86,col);
@@ -113,7 +128,8 @@ function createStockRoom(host,openShelf){
     }else if(i===3&&n>0){
      b(xx,yy+.2,zz,step*.64,.4,.35,col);b(xx,yy+.17,zz+.19,step*.47,.23,.13,0x444e43);
      for(const a of [-1,1])b(xx+a*step*.21,yy+.22,zz+.26,.036,.38,.028,0x242e29)
-    }else crate(p,xx,yy,zz,step*.91,h,.46,col)
+    }else crate(p,xx,yy,zz,step*.91,h,.46,col);
+    slot=null
    }
   }
   b(0,2.54,0,w+.08,.095,.94,0x967551,'wood');
@@ -129,7 +145,7 @@ function createStockRoom(host,openShelf){
  }
  for(const [id,{geo,mat,items}] of batches){
   const batch=new T.InstancedMesh(geo,mat,items.length);
-  items.forEach((o,i)=>{o.updateWorldMatrix(true,false);batch.setMatrixAt(i,o.matrixWorld)});
+  items.forEach((o,i)=>{o.updateWorldMatrix(true,false);batch.setMatrixAt(i,o.matrixWorld);if(o.userData.slot)stockParts.push({batch,i,o,...o.userData.slot})});
   batch.castShadow=!mat.isMeshBasicMaterial;batch.receiveShadow=true;scene.add(batch)
  }
  const ray=new T.Raycaster(),mouse=new T.Vector2(),clamp=T.MathUtils.clamp;
@@ -173,17 +189,28 @@ function createStockRoom(host,openShelf){
  }
  canvas.onkeydown=e=>{const a={ArrowUp:'in',ArrowDown:'out',ArrowLeft:'left',ArrowRight:'right',Home:'home',Escape:'home'}[e.key];if(a){e.preventDefault();action(a)}};
  host.onclick=e=>{const b=e.target.closest('[data-walk]');if(b)action(b.dataset.walk)};
- let previous='';
- return {sync(counts){
-  const stamp=counts.join(',');
+ let previous='',wasTest=false;
+ return {sync(counts,fill=null,quantities={}){
+  const stamp=JSON.stringify([counts,fill,quantities]);
   if(previous===stamp)return;
+  for(const {item,name,index} of display)item.visible=index<(quantities[name]||0);
+  if(fill||wasTest||display.length)renderer.shadowMap.needsUpdate=true;
+  wasTest=!!fill;
   previous=stamp;
+  for(const {batch,i,o,rack,level} of stockParts){
+   batch.setMatrixAt(i,!fill||level<Math.min(1,fill[rack]*4)?o.matrixWorld:hiddenMatrix);
+   batch.instanceMatrix.needsUpdate=true;
+   batch.boundingSphere=null
+  }
   for(const {i,tag} of badges){const hit=counts[i];tag.material.opacity=hit===0?.32:1;
    const b=host.querySelector('[data-shelf="'+i+'"]');b.querySelector('b').textContent=hit;b.disabled=!hit}
   request()
  },destroy(){
   dead=true;ro.disconnect();cancelAnimationFrame(raf);const seen=new Set();
   scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();for(const x of [o.geometry,o.material?.map,o.material,o.shadow])if(x&&!seen.has(x)){seen.add(x);x.dispose?.()}});
+  for(const model of medical.values())model.traverse(o=>{
+   for(const resource of [o.geometry,o.material?.map,o.material])if(resource&&!seen.has(resource)){seen.add(resource);resource.dispose()}
+  });
   renderer.dispose();renderer.forceContextLoss()
  }}
 }

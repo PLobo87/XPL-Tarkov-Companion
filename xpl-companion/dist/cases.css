@@ -107,3 +107,17 @@
 .roomStage button:hover,.roomStage button:focus-visible{color:var(--mint);border-color:var(--mint);background:#223c3b}
 .roomStage button b{color:var(--mint);margin-left:.4em}
 @media(max-aspect-ratio:5/4){.walk{bottom:4em}.roomGuide{font-size:.9em}}
+
+#stockEnvironment{height:3rem;display:flex;align-items:center;gap:1rem;padding:0 1.5rem;background:#12332f;color:#96f4db;border-bottom:1px solid #347569;font-size:.86rem}
+#stockEnvironment + .shell{height:calc(100dvh - var(--header) - 3rem)}
+#stockEnvironment strong{font:700 1.15rem/1 Barlow;letter-spacing:.065em;text-transform:uppercase}
+#stockEnvironment label{margin-left:auto;font-weight:650}
+#stockEnvironment :is(select,button){min-height:0;height:2.1rem;padding:0 .75rem;border-radius:.3rem;font:inherit;color:#f1faf9;background:#122223;border:1px solid #669a92;cursor:pointer}
+#stockEnvironment.simulation{background:#ffbf54;color:#211b11;border-color:#ffc972;box-shadow:inset 0 -3px #dd8a24}
+#stockEnvironment.simulation:before{content:'';width:2.4rem;height:1.35rem;background:repeating-linear-gradient(-60deg,#352916 0 5px,transparent 5px 10px)}
+#stockEnvironment.simulation :is(select,button){background:#292217;color:#ffdfaa;border-color:#292217}
+#stockEnvironment.simulation + .shell{outline:3px solid #ffbf54;outline-offset:-3px}
+#stockEnvironment.simulation + .shell ~ #dialog[open]{border-top:5px solid #ffbf54}
+@media(max-width:950px){#stockEnvironment span,#stockEnvironment.simulation label,#stockEnvironment.simulation:before{display:none}#stockEnvironment{padding:0 .6rem;gap:.5rem}#stockEnvironment.simulation select{margin-left:auto}}
+@media(max-width:580px){#stockEnvironment strong{font-size:.84rem}#stockEnvironment.simulation strong{font-size:0}#stockEnvironment.simulation strong:before{content:'TEST';font-size:.95rem}#stockEnvironment :is(select,button){padding:0 .25rem;font-size:.74rem}}
+.medThumb{width:3.15em;height:2.6em;vertical-align:middle;object-fit:contain;margin-right:.45em;filter:drop-shadow(0 3px 3px #0009)}

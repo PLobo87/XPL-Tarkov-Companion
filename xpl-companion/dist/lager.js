@@ -158,9 +158,12 @@ function latestStock(source,checked){
  }
  return [...out].map(([key,row])=>{const [side,name]=key.split('|');return {...row,key,side,name}})
 }
+function labSummary(p){
+ return 'TEST · '+p.label+' · '+p.used+'/'+p.capacity+' Felder belegt · '+(p.capacity-p.used)+' frei · '+p.missing+' fehlen · '+p.extra+' zu viel';
+}
 async function currentInventory(query=''){
  const seq=uiSeq;
- let catalog={},snap={},last='',filter='Alle',busy=false;
+ let profile=null,profiles=[],catalog={},snap={},last='',filter='Alle',busy=false;
  show(head('Tarkov  /  Logistik','Lager',inp('stockSearch','Artikel suchen')+'<button id="caseBack">Kistenansicht</button>'+'<button id="resOpen">Reserve &amp; FiR</button><button data-go="supplies">Fundliste</button><button data-go="sync" class="primary">Sync</button>')+
  '<div id="cases" hidden></div><div id="stockNow"></div><div class="row nowToolbar"><div id="nowTabs"></div><div id="nowHint" class="hint"></div></div><div id="resBar" hidden></div><div id="nowGrid"></div>');
  const cases=typeof fieldCases==='function'?fieldCases($('#cases'),editQuantity):null;
@@ -176,6 +179,30 @@ async function currentInventory(query=''){
  $('#stockSearch').value=query;
  try{catalog=await (await fetch('/bestand.json')).json()}catch{}
  if(seq!==uiSeq)return;
+ const band=document.createElement('section');
+ band.id='stockEnvironment';
+ band.setAttribute('aria-label','Lagerumgebung');
+ band.innerHTML='<strong role="status">Echtbestand</strong><span>Lokales Lager</span><label for="lab">Testmodus</label><select id="lab" aria-label="Lagerumgebung wechseln"><option value="">Aus · Echtbestand</option></select><button hidden>Test beenden</button>';
+ $('.shell').before(band);
+ const lab=$('#lab'),exit=band.querySelector('button');
+ exit.onclick=()=>{lab.value='';lab.onchange();lab.focus()};
+ fetch('/lager-tests.json').then(r=>r.json()).then(data=>{
+  if(seq!==uiSeq)return;
+  profiles=data;
+  data.forEach((p,i)=>lab.add(new Option('Test · '+p.label,String(i))));
+ }).catch(()=>lab.title='Testprofile nicht verfügbar');
+ lab.onchange=()=>{
+  profile=lab.value===''?null:profiles[+lab.value];
+  filter='Alle';$('#stockSearch').value='';
+  $('#resOpen').disabled=!!profile;
+  band.classList.toggle('simulation',!!profile);
+  band.querySelector('strong').textContent=profile?'Testmodus · '+profile.label:'Echtbestand';
+  band.querySelector('span').textContent=profile?'Simuliertes Lager · schreibgeschützt':'Lokales Lager';
+  band.querySelector('label').textContent=profile?'Profil wechseln':'Testmodus';
+  exit.hidden=!profile;
+  $('#stockSearch').closest('.tools').querySelectorAll('[data-go]').forEach(b=>b.disabled=!!profile);
+  update()
+ };
  const groups=new Map();
  for(const [category,,items] of catalog.groups||[])for(const name of Object.keys(items))groups.set(name,category);
  const group=n=>groups.get(n)||(['AFAK','Propital','Splint','Car medkit'].includes(n)?'Medizin':'Material');
@@ -187,17 +214,21 @@ async function currentInventory(query=''){
   const view=entries.filter(t=>(filter==='Alle'||filter===t.group||filter===t.side||filter==='Ungeprüft'&&!t.verified)&&norm(t.name+' '+(catalog.aliases?.[t.name]||'')).includes(q));
   const sections=[...new Set(entries.map(t=>t.group))].sort();
   $('#stockNow').innerHTML='<div><strong>'+new Set(entries.filter(r=>r.qty).map(r=>r.name)).size+'</strong> Artikelarten</div><div><strong>'+entries.filter(t=>t.verified).length+'</strong> Mengen bestätigt</div><div>'+(area?'Abgleich · '+esc(dt(area.at*1000))+' · '+area.frames+' Ansichten · '+area.gaps+' unsichere Übergänge':'Hintergrundsichtungen')+'</div>';
+  if(profile)$('#stockNow').textContent=labSummary(profile);
   $('#nowTabs').innerHTML=tabs(['Alle',...sections,...(entries.some(r=>r.side==='Junkbox')?['Junkbox']:[]),'Ungeprüft'].map(n=>[n,n]),filter,'nowgroup');
   $('#nowHint').textContent='≈ gelesen · ✓ bestätigt · fehlende Treffer bleiben offen';
+  if(profile)$('#nowHint').textContent='Simulation · ein Feld pro Objekt · schreibgeschützt';
   $('#nowGrid').innerHTML=sections.map(cat=>{
    const a=view.filter(t=>t.group===cat).sort((a,b)=>a.name.localeCompare(b.name,'de'));
    if(!a.length)return '';
-   return '<section class="card">'+title(esc(cat),'<small>'+a.length+'</small>')+a.map(t=>'<button class="nowItem" data-stockkey="'+esc(t.key)+'"><span>'+esc(t.name)+'</span><small>'+esc(t.side)+'</small><b class="'+(t.verified?'confirmed':'')+'">'+(t.verified?'✓ ':'≈ ')+t.qty+'</b></button>').join('')+'</section>'
-  }).join('')||'<p class="hint">'+(entries.length?'Keine Treffer für diesen Filter.':'Noch keine aktuelle Sichtung. Unter Sync kannst du den ersten Durchlauf starten.')+'</p>';
+   return '<section class="card">'+title(esc(cat),'<small>'+a.length+'</small>')+a.map(t=>'<button class="nowItem" data-stockkey="'+esc(t.key)+'"><span>'+(typeof medicalIcons!=='undefined'&&medicalIcons.has(t.name)?'<img class="medThumb" alt="" src="'+medicalIcons.get(t.name)+'">':'')+esc(t.name)+'</span><small>'+esc(t.side)+'</small><b class="'+(t.verified?'confirmed':'')+'">'+(t.verified?'✓ ':'≈ ')+t.qty+'</b></button>').join('')+'</section>'
+  }).join('')||'<p class="hint">'+(profile&&!entries.length?'Leeres Testlager':entries.length?'Keine Treffer für diesen Filter.':'Noch keine aktuelle Sichtung. Unter Sync kannst du den ersten Durchlauf starten.')+'</p>';
  }
  function update(){
-  entries=latestStock(snap,book.syncStock).map(t=>({...t,group:group(t.name)}));
-  cases?.update(entries,snap,catalog.aliases);
+  const source=profile?{profile,stockSync:{manual:{areas:{Lager:profile}}}}:snap;
+  entries=latestStock(source,profile?{}:book.syncStock).map(t=>({...t,group:group(t.name)}));
+  cases?.update(entries,source,catalog.aliases);
+  if(profile){draw();return}
   const box=new Map();
   for(const t of entries)if(t.qty>0){const slots=box.get(t.name)||[];for(let j=0;j<t.qty;j++)slots.push(t.side);box.set(t.name,slots)}
   setupReserve(box,dt((snap.stockSync?.manual?.areas?.Lager?.at||Date.now()/1000)*1000,true),catalog.aliases||{},true);
@@ -210,6 +241,7 @@ async function currentInventory(query=''){
   const t=entries.find(x=>x.key===b.dataset.stockkey);if(t)editQuantity(t);
  };
  function editQuantity(t){
+  if(profile){toast('Testbestand · '+t.name+' × '+t.qty);return}
   dialog(title(esc(t.name),btn('close','Schließen','data-dismiss'))+'<form id="actualQty" class="vstack spaced"><label>'+esc(t.side)+' · Stückzahl <input type="number" min="0" max="9999" step="1" required value="'+t.qty+'"></label><p class="hint">Nur eine überprüfte Menge bestätigen. FiR separat prüfen.</p><button class="primary">Menge bestätigen</button></form>');
   $('#actualQty').onsubmit=async ev=>{
    ev.preventDefault();const qty=$('#actualQty input').valueAsNumber;if(!Number.isInteger(qty)||qty<0||qty>9999)return;
@@ -219,11 +251,11 @@ async function currentInventory(query=''){
   }
  };
  async function poll(){
-  if(busy||seq!==uiSeq||$('#dialog').open)return;busy=true;
-  try{const resp=await fetch('/sight.json',{cache:'no-store'});if(!resp.ok)throw Error();const next=await resp.json();if(seq!==uiSeq)return;
+  if(profile||busy||seq!==uiSeq||$('#dialog').open)return;busy=true;
+  try{const resp=await fetch('/sight.json',{cache:'no-store'});if(!resp.ok)throw Error();const next=await resp.json();if(profile||seq!==uiSeq)return;
    const stamp=JSON.stringify(next.stockSync||{});if(last!==stamp){snap=next;last=stamp;update()}
-  }catch{if(seq===uiSeq){if(!last)update();cases?.warn();$('#nowHint').textContent='Abgleich nicht erreichbar · Daten können veraltet sein'}}finally{busy=false}
+  }catch{if(!profile&&seq===uiSeq){if(!last)update();cases?.warn();$('#nowHint').textContent='Abgleich nicht erreichbar · Daten können veraltet sein'}}finally{busy=false}
  }
- const timer=setInterval(poll,2500);teardown=()=>{clearInterval(timer);cases?.destroy()};await poll()
+ const timer=setInterval(poll,2500);teardown=()=>{clearInterval(timer);band.remove();cases?.destroy()};await poll()
 }
 

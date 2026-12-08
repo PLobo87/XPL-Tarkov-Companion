@@ -7,7 +7,7 @@ function fieldCases(root,editQuantity){
  const q=s=>root.querySelector(s);
  root.innerHTML='<div class="caseHead"><h1>Lager</h1><div id="caseCount"></div><div class="caseModes"><button id="roomToggle" hidden>3D-Raum</button><button id="caseExtra">Über Reserve</button><button id="caseList">Listenansicht</button></div></div><div class="caseDeck"></div><div class="caseFoot"><span id="caseLegend"></span><button id="caseCoverage"></button></div>';
  const category=t=>['AI-2','CMS','Bandage','Grizzly','Analgin','SJ6','OScope','AFAK','Propital','Splint','Car medkit'].includes(t.name)?1:['Berkut','Mechanism','LK 3F','Takedown'].includes(t.name)?3:['MRE','Iskra','Crackers','Emelya','Saury','Squash','Herring','Croutons','Sugar','Mayo','Peas','Noodles','Tarker','Salt','Humpback'].includes(t.name)?0:({'Proviant':0,'Medizin':1,'Rucksäcke':3}[t.group]??2);
- const image=t=>art[t.name]?.src?.startsWith('data:image/')?'<img alt="" draggable="false" src="'+esc(art[t.name].src)+'">':'<span class="caseMissing">'+esc(t.name.slice(0,2).toUpperCase())+'</span>';
+ const image=t=>typeof medicalIcons!=='undefined'&&medicalIcons.has(t.name)?'<img alt="" draggable="false" src="'+medicalIcons.get(t.name)+'">':art[t.name]?.src?.startsWith('data:image/')?'<img alt="" draggable="false" src="'+esc(art[t.name].src)+'">':'<span class="caseMissing">'+esc(t.name.slice(0,2).toUpperCase())+'</span>';
  const total=a=>a.reduce((n,t)=>n+t.qty,0), amount=a=>(a.every(t=>t.verified)?'':'≈ ')+total(a);
  const shape=i=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+symbols[i]+'"/></svg>';
  let room=null,inRoom=false,returnRoom=false;
@@ -29,7 +29,9 @@ function fieldCases(root,editQuantity){
  function match(t){return (!extraOnly||total(rows.filter(x=>x.name===t.name))>2)&&(!query||norm(t.name+' '+t.side+' '+labels[category(t)]+' '+(aliases[t.name]||'')).includes(query))}
  function highlight(){
   const matches=rows.filter(match),n=matches.length;
-  room?.sync(labels.map((_,i)=>matches.filter(t=>category(t)===i).length));
+  room?.sync(labels.map((_,i)=>matches.filter(t=>category(t)===i).length),
+   snapshot.profile?labels.map((_,i)=>total(matches.filter(t=>category(t)===i))/snapshot.profile.capacity):null,
+   Object.fromEntries(['AI-2','Bandage','CMS'].map(name=>[name,total(matches.filter(t=>t.name===name))])));
   q('#caseCount').innerHTML='<b>'+new Set(rows.map(t=>t.name)).size+'</b> Arten <i></i> <b>'+amount(rows)+'</b> Stück'+(query||extraOnly?' <i></i> <b>'+n+'</b> Treffer':'');
   root.querySelectorAll('[data-piece]').forEach(b=>{const hit=match(rows[+b.dataset.piece]);b.classList.toggle('caseDim',!hit);b.classList.toggle('caseHit',!!(query||extraOnly)&&hit)});
  }
@@ -47,12 +49,22 @@ function fieldCases(root,editQuantity){
   }).join('')+(focus===-1?'<section class="caseScope" aria-label="Erfassungsstand"><h2>Ausrüstung <small>Vorschau · Bestand offen</small></h2>'+sections.map((label,i)=>'<div class="proxyBay"><span class="proxyBox proxy'+i+'" aria-hidden="true"><i></i></span><span>'+label+'</span></div>').join('')+'</section>':'');
   q('#caseLegend').textContent=(area?'Scan '+new Date(area.at*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'Sichtungen')+'　·　≈ geschätzt　 ✓ bestätigt　·　Nach Verwendung gruppiert';
   q('#caseCoverage').textContent=warnings||((area?.gaps||0)+' unsichere Übergänge　·　Erfassung prüfen ↗');
+  if(snapshot.profile){
+   q('#caseLegend').textContent=labSummary(snapshot.profile);
+   q('#caseCoverage').textContent=area.frames+' Ansichten · '+area.gaps+' Lücken · Testdetails ↗';
+  }
   highlight()
  }
  root.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.case!=null){if(focus!==-1){overview();return}focus=+b.dataset.case;paint();q('[data-case="'+b.dataset.case+'"]')?.focus({preventScroll:true});return}
   if(b.id==='caseExtra'){extraOnly=!extraOnly;b.classList.toggle('on',extraOnly);b.setAttribute('aria-pressed',String(extraOnly));highlight();return}
+  if(snapshot.profile && (b.id==='caseCoverage'||b.dataset.piece!=null)){
+   const t=rows[+b.dataset.piece];
+   dialog(title(t?esc(t.name)+' × '+t.qty:'Lokaler Testlauf',btn('close','Schließen','data-dismiss'))+
+    (t?'<div class="caseHero">'+image(t)+'</div>':'')+'<p>'+esc(labSummary(snapshot.profile))+'</p><p>Simulierte Treffer, ein Feld pro Objekt. Der Abgleich prüft Überlappungen ohne Texterkennung. Die Regale zeigen die Füllung symbolisch. Zurück über Echtbestand.</p>');
+   return
+  }
   if(b.id==='caseCoverage'){
    
    dialog(title('Was ist erfasst?',btn('close','Schließen','data-dismiss'))+'<p>'+esc([...new Set(rows.map(t=>t.side))].join(', ')||'Keine aktuelle Sichtung')+'</p><p>Die Kisten gruppieren die erkannten Artikel. Unsichere Übergänge können zu fehlenden oder ungenauen Mengen führen. Geschlossene Behälter, angelegte Ausrüstung und Gamma werden nicht automatisch mitgezählt.</p><p>Die Bilder zeigen teils Beispielvarianten. Buchstaben ersetzen fehlende Bilder. Spielgrafiken © Battlestate Games · tarkov.dev</p><button id="caseSync" class="primary">Zum Abgleich</button>');
@@ -67,5 +79,5 @@ function fieldCases(root,editQuantity){
  const key=e=>{if(e.key==='Escape'&&focus!==-1&&!$('#dialog').open)overview()};
  document.addEventListener('keydown',key);
  fetch('/stock-art.json').then(r=>r.json()).then(a=>{art=a;if(root.isConnected)paint()}).catch(()=>{});
- return {update(data,s,alt){rows=data.filter(t=>t.qty>0).sort((a,b)=>b.qty-a.qty||a.name.localeCompare(b.name,'de'));snapshot=s;aliases=alt||{};warnings='';paint()},search(v){query=norm(v);highlight()},warn(){warnings='Abgleich nicht erreichbar · Stand prüfen';q('#caseCoverage').textContent=warnings},destroy(){room?.destroy();room=null;document.removeEventListener('keydown',key)}}
+ return {update(data,s,alt){if(snapshot.profile!==s.profile){focus=-1;extraOnly=false;q('#caseExtra').classList.remove('on');q('#caseExtra').setAttribute('aria-pressed','false');if(returnRoom)showRoom(true);returnRoom=false}rows=data.filter(t=>t.qty>0).sort((a,b)=>b.qty-a.qty||a.name.localeCompare(b.name,'de'));snapshot=s;aliases=alt||{};warnings='';paint()},search(v){query=norm(v);highlight()},warn(){warnings='Abgleich nicht erreichbar · Stand prüfen';q('#caseCoverage').textContent=warnings},destroy(){room?.destroy();room=null;document.removeEventListener('keydown',key)}}
 }

@@ -37,3 +37,4 @@ node_modules/
 /xpl-companion/dist/maps/*.svg
 *.writing
 *.tmp
+!/xpl-companion/dist/lager-tests.json
