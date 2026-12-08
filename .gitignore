@@ -29,3 +29,11 @@ node_modules/
 !/BUILD.md
 !/build.ps1
 !/source-release.py
+!/.github/
+!/CONTRIBUTING.md
+!/SECURITY.md
+!/.gitattributes
+/xpl-companion/dist/sight.tmp
+/xpl-companion/dist/maps/*.svg
+*.writing
+*.tmp
