@@ -1,6 +1,7 @@
 'use strict';
 // Original XPL miniatures. Local units are metres, origin at shelf level.
-const medicalIcons = new Map();
+const medicalIcons = new Map(Object.entries(typeof stockRenders==='undefined'?{}:stockRenders));
+if(medicalIcons.has('Wasser'))medicalIcons.set('Water',medicalIcons.get('Wasser'));
 function makeMedicalStock(T, renderer){
  const models=new Map();
  let seed=762;
@@ -93,8 +94,11 @@ function makeMedicalStock(T, renderer){
  });
  mesh(roll,new T.CircleGeometry(.137,48),end,0,.406,0).rotation.x=-Math.PI/2;
  models.set('Bandage',roll);
+ if(typeof makeProvisions==='function'){
+  for(const [name,model] of makeProvisions(T,{mesh,block,surface}))models.set(name,model)
+ }
  // Bake once with the room's existing WebGL context. No downloads or animation loop.
- if(medicalIcons.size!==models.size){
+ if([...models.keys()].some(name=>!medicalIcons.has(name))){
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-.37,.37,.325,-.325,.01,8);
   scene.add(new T.HemisphereLight(0xfff8ea,0xccc1aa,1.58));
   for(const [x,y,z,power,color] of [[-2,4,3,2.1,0xffefd7],[2,2,-3,3,0xd1e8ff]]){
@@ -109,9 +113,9 @@ function makeMedicalStock(T, renderer){
    for(const [name,obj] of models){
     const c=document.createElement('canvas');c.width=384;c.height=336;
     const g=c.getContext('2d'),im=g.createImageData(384,336);
-    const y=name==='Bandage'?.2:.17;
-    camera.position.set(name==='Bandage'?.24:1.24,1.26,3);camera.lookAt(0,y,0);
-    camera.zoom=name==='Bandage'?1.19:1;camera.updateProjectionMatrix();
+    const h=obj.userData.height,y=h?h/2:name==='Bandage'?.2:.17;
+    camera.position.set(h?.58:name==='Bandage'?.24:1.24,1.26,3);camera.lookAt(0,y,0);
+    camera.zoom=h?Math.min(1.82,.564/(h+.075)):name==='Bandage'?1.19:1;camera.updateProjectionMatrix();
     renderer.setRenderTarget(target);scene.add(obj);renderer.render(scene,camera);scene.remove(obj);renderer.setRenderTarget(null);
     renderer.readRenderTargetPixels(target,0,0,384,336,bytes);
     for(let i=0;i<336;i++)im.data.set(bytes.subarray(i*1536,(i+1)*1536),(335-i)*1536);
@@ -119,5 +123,6 @@ function makeMedicalStock(T, renderer){
    }
   }finally{renderer.setRenderTarget(null);renderer.setClearColor(clear,alpha);target.dispose()}
  }
+ if(medicalIcons.has('Wasser'))medicalIcons.set('Water',medicalIcons.get('Wasser'));
  return models
 }

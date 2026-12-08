@@ -30,9 +30,13 @@ Nach Einrichtung des Companion im Ordner xpl-companion ausführen.
 ..\.venv\Scripts\python.exe -B test_sight.py
 ..\.venv\Scripts\python.exe -B test_sync.py
 ..\.venv\Scripts\python.exe -B test_wheel.py
+..\.venv\Scripts\python.exe -B -X utf8 -m unittest test_adaptive test_task_sync test_trail
+..\.venv\Scripts\python.exe -B -X utf8 test_lager_profiles.py
+node test_diary.cjs
+node test_tasks.cjs
 ```
 
-Die Skripte verwenden Testdaten und simulierte Eingaben. Das separate test_mcp.py gehört zum interaktiven Labor und wird hier ausgelassen.
+Die Skripte verwenden Testdaten und simulierte Eingaben. Für die beiden JavaScript-Tests genügt Node.js ab Version 20. Das Lagerprofil „Scrollsprung“ simuliert absichtlich eine Lücke. Der Test erwartet in diesem Fall fehlende Gegenstände und eine erkannte Lücke. Das separate test_mcp.py gehört zum interaktiven Labor und wird hier ausgelassen.
 
 ## Grenzen der Prüfung
 

@@ -1,4 +1,4 @@
-"""Local Tarkov window observer. No keyboard, mouse, audio or saved frames."""
+"""Local foreground Tarkov observer with optional per-raid image storage."""
 import os, sys, time, json, re, ctypes as ct, queue, threading, gzip
 from pathlib import Path
 from collections import Counter
@@ -14,6 +14,10 @@ import cv2 as cv, numpy as np, tesserocr as tess
 from windows_capture import WindowsCapture
 cv.setNumThreads(1)
 import stock_sync as sync
+import task_sync
+import raid_trail
+from journal import raid_id
+from sources import LOGS
 sys.path.insert(0,str(ROOT.parent/'xpl-relay'))
 try:import relay_scroll
 except ImportError:relay_scroll=None
@@ -38,6 +42,92 @@ def kind(text):
     if re.search(r'\b(stash|pockets|backpack|tactical rig|inventory|sorting table|gear|loot|equipment|transfer items)\b',text,re.I):return 'Inventar'
     if re.search(r'\btasks\b',text,re.I):return 'Menü'
     return ''
+
+class RaidState:
+    """Follow only game/session markers. Never retain log lines or profile data."""
+    def __init__(self,root=LOGS):
+        self.root=root
+        self.path=None
+        self.offset=0
+        self.active=False
+        self.key=None
+        self.discover=self.check=0
+
+    def poll(self,now):
+        if now<self.check:return self.active
+        self.check=now+.65
+        try:
+            if now>=self.discover:
+                self.discover=now+15
+                path=max(self.root.glob('log_*/*application_*.log'),
+                         key=lambda p:p.stat().st_mtime_ns,default=None)
+                if path!=self.path:
+                    self.path,self.offset,self.active=path,0,False
+                    self.key=None
+            if not self.path:return False
+            size=self.path.stat().st_size
+            if size<self.offset:self.offset,self.active,self.key=0,False,None
+            if size>self.offset:
+                with self.path.open('rb') as f:
+                    f.seek(self.offset)
+                    for line in f:
+                        if not line.endswith(b'\n'):break
+                        msg=line.partition(b'|application|')[2].lstrip()
+                        if msg.startswith((b'GameStarted:',b'GameStarting:',b'GameSpawn:')):
+                            self.active=True
+                        elif msg.startswith((b'CompleteSelectedProfile ',b'Matching with group id:',b'GameEnded:',b'GameStopped:')):
+                            self.active=False
+                            self.key=None
+                            if msg.startswith(b'Matching with group id:'):
+                                try:self.key=raid_id(line[:23].decode('ascii'))
+                                except ValueError:pass
+                        self.offset=f.tell()
+        except OSError:
+            self.key=None
+            self.discover=now+1
+        return self.active
+
+class ScanPace:
+    """Gate expensive OCR independently of capture and the small timer region."""
+    def __init__(self):
+        self.header=''
+        self.mode=''
+        self.stash=False
+        self.tiny=self.stamp=None
+        self.last_header=self.last_full=-100
+
+    def inspect(self,api,g,now,raid,manual,scrolling):
+        h,w=g.shape
+        strip=g[:max(55,int(h*.085))]
+        tiny=cv.resize(strip,(340,14),interpolation=cv.INTER_AREA)
+        changed=self.tiny is None or np.count_nonzero(cv.absdiff(tiny,self.tiny)>20)>29
+        age=now-self.last_header
+        if age>=3 or (changed and age>=(1.1 if raid and not self.header else 0)):
+            self.tiny=tiny
+            self.last_header=now
+            text=' '.join(ocr(api,strip,min(1.25,2400/w)))
+            if raid:
+                # TASKS can be an inactive tab in a raid. Require inventory evidence.
+                header='Inventar' if re.search(r'\b(gear|inventory|loot|body|backpack|pockets|tactical rig|equipment)\b',text,re.I) else ''
+            else:
+                header=kind(text) or ('Inventar' if manual else '')
+            # Gear and Tasks may share the same top navigation.
+            stash=not raid and bool(re.search(r'\b(stash|sorting table)\b',text,re.I))
+            if header!=self.header or stash!=self.stash:
+                self.header=self.mode=header
+                self.stash=stash
+                self.stamp=None
+        if not self.header:return False
+        fast=not raid and (self.mode in ('Menü','Aufgaben') or self.header=='Aufgaben')
+        gap=.85 if manual else .6 if fast else 2.5
+        if self.stamp is not None and now-self.last_full<gap:return False
+        stamp=cv.resize(g,(360,160),interpolation=cv.INTER_AREA)
+        if self.stamp is not None and not scrolling:
+            if np.count_nonzero(cv.absdiff(self.stamp,stamp)>14)<(12 if fast else 50):return False
+        self.stamp=stamp
+        self.last_full=now
+        return True
+
 def parse(lines,mode):
     counts=Counter(); quests=[]
     text='\n'.join(lines)
@@ -70,7 +160,17 @@ def ocr(api,img,scale=1):
     api.SetImageBytes(img.tobytes(),w,h,1,w)
     api.SetSourceResolution(150)
     return [s.strip() for s in api.GetUTF8Text().splitlines() if s.strip()]
-def analyze(api,gray,header,collect=None):
+def task_line(api,img):
+    if img.size==0:return ''
+    light=img.mean()>120
+    ink=cv.threshold(img,100 if light else 125,255,cv.THRESH_BINARY_INV if light else cv.THRESH_BINARY)[1]
+    points=cv.findNonZero(ink)
+    if points is None:return ''
+    x,y,w,h=cv.boundingRect(points)
+    if w<4 or h<4:return ''
+    tile=cv.copyMakeBorder(ink[y:y+h,x:x+w],7,7,10,10,cv.BORDER_CONSTANT,value=0)
+    return ' '.join(ocr(api,tile,max(1,min(2.5,42/h))))
+def analyze(api,gray,header,collect=None,*,raid=False):
     h,w=gray.shape
     # The 16:9 interface is centered on the 3440-wide display.
     width=min(w,round(h*16/9)); left=(w-width)//2
@@ -80,11 +180,16 @@ def analyze(api,gray,header,collect=None):
     labels=ocr(api,area[:int(.058*h),cut:],scale)
     right=' '.join(labels).upper()
     if re.search(r'\bSORT\s*TABLE\b|\bSEARCH\b',right) and not re.search(r'\b(LOOT|BODY)\b',right):right+=' STASH'
-    if header in ('Inventar','Menü') and re.search(r'\b(LOOT|STASH|BODY)\b',right):
+    if raid or (header in ('Inventar','Menü') and re.search(r'\b(LOOT|STASH|BODY)\b',right)):
         middle=area[:,round(.326*width):cut]
         other=area[:,cut:]
-        if 'STASH' in right and 'SEARCH' in right:other=area[round(h*.028):,round(width*.658):round(width*.989)]
+        if not raid and 'STASH' in right and 'SEARCH' in right:other=area[round(h*.028):,round(width*.658):round(width*.989)]
         result=parse(ocr(api,middle,scale),'Inventar')
+        if raid:
+            result['zone']='Raid · Inventar'
+            if re.search(r'\b(LOOT|BODY|SEARCH)\b',right):
+                result.update(side='Beute',other=parse(ocr(api,other,scale),'Inventar')['items'])
+            return result
         otherlines=ocr(api,other,scale)
         result['other']=parse(otherlines,'Inventar')['items']
         result['side']='Lager' if 'STASH' in right else 'Beute'
@@ -115,7 +220,7 @@ def game():
         buf=ct.create_unicode_buffer(2048);n=ct.c_ulong(2048)
         if kernel.QueryFullProcessImageNameW(ct.c_void_p(p),0,buf,ct.byref(n)) and Path(buf.value).name.lower()=='escapefromtarkov.exe':return hwnd
     finally:kernel.CloseHandle(ct.c_void_p(p))
-def watch(hwnd,q):
+def watch(hwnd,q,trail):
     cap=WindowsCapture(window_hwnd=hwnd,cursor_capture=False,minimum_update_interval=350)
     @cap.event
     def on_frame_arrived(frame,capture_control):
@@ -127,7 +232,7 @@ def watch(hwnd,q):
         h,w=raw.shape[:2]
         corner=raw[:int(.06*h),-int(.14*h):,:3]
         red=cv.inRange(corner,(0,0,107),(112,112,255))
-        q.put_nowait((cv.cvtColor(raw,cv.COLOR_BGRA2GRAY),red))
+        q.put_nowait((cv.cvtColor(raw,cv.COLOR_BGRA2GRAY),red,trail.frame(raw)))
     @cap.event
     def on_closed():pass
     return cap.start_free_threaded()
@@ -141,11 +246,17 @@ def run():
     register=sync.Register(data)
     wheel=relay_scroll.Wheel(data,read(BOOK,{}).get('relayRun','')) if relay_scroll else None
     last=0
+    phase=RaidState()
+    bound=None
+    def allowed(armed):
+        return (bound and game()==bound and phase.active and phase.key==armed[0]
+                and raid_trail.mode(read(BOOK,{}))==armed[1])
+    trail=raid_trail.Recorder(BOOK.parent/'raid-trail',cv,allowed)
     def status(label,force=False):
         nonlocal last
         if not force and time.time()-last<5 and label==data.get('state'):return
         last=time.time()
-        data.update(state=label,updated=int(last),version=2)
+        data.update(state=label,updated=int(last),version=2,trail=trail.status())
         tmp=OUT.with_suffix('.tmp')
         tmp.write_text(json.dumps(data,ensure_ascii=False),'utf8')
         for _ in range(4):
@@ -157,7 +268,14 @@ def run():
     clock.SetVariable('tessedit_char_whitelist','0123456789:')
     lastClock=0
     q=queue.Queue(maxsize=2); ctrl=None; bound=None
-    prev=small=None; cached=''; lastRead=lastCheck=frames=lastFull=0
+    quests=task_sync.TaskSync(data)
+    task_api=None
+    data['taskReader']=1
+    data['passiveTaskReader']=True
+    pace=ScanPace()
+    raid=False
+    lastCheck=frames=0
+    data['adaptive']=True
     import urllib.request
     local=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     misses=0
@@ -173,9 +291,11 @@ def run():
         try:
             prefs=read(BOOK,{'sightPaused':True})
             paused=prefs.get('sightPaused',False)
+            task_id=quests.configure(prefs,int(time.time()))
             if register.configure(prefs,int(time.time())):
-                small=prev=None;status('Bereit',True)
+                pace=ScanPace();status('Bereit',True)
             hwnd=None if paused else game()
+            if not hwnd or hwnd!=bound or not ctrl:trail.configure({},None)
             if wheel:
                 prior=data.get('wheel')
                 wheel.check(prefs,hwnd)
@@ -184,12 +304,14 @@ def run():
             if ctrl and (bound!=hwnd or ctrl.is_finished()):
                 old,ctrl=ctrl,None
                 if not old.is_finished():old.stop()
-                q=queue.Queue(maxsize=2);prev=small=None;cached='';api.Clear()
+                q=queue.Queue(maxsize=2);pace=ScanPace();api.Clear()
             if not hwnd:
                 status('Pausiert' if paused else 'Wartet auf Tarkov');time.sleep(.6);continue
             if not ctrl:
-                bound=hwnd;ctrl=watch(hwnd,q);status('Wartet auf Bild')
-            try:g,red=q.get(timeout=.8)
+                phase.discover=phase.check=0
+                if phase.poll(time.monotonic()):trail.configure(prefs,phase.key)
+                bound=hwnd;ctrl=watch(hwnd,q,trail);status('Wartet auf Bild')
+            try:g,red,photo=q.get(timeout=.8)
             except queue.Empty:status('Wartet auf Bild');continue
             if game()!=bound:continue
             frames+=1;data['frames']=frames
@@ -201,28 +323,54 @@ def run():
                     digits=''.join(ocr(clock,piece,2)).replace(':','')
                     if re.fullmatch(r'0[0-1]\d[0-5]\d',digits):
                         data['timer']={'at':int(time.time()),'seconds':int(digits[1:3])*60+int(digits[-2:])}
-            h,w=g.shape
-            strip=g[:max(55,int(h*.085))]
-            tiny=cv.resize(strip,(340,14),interpolation=cv.INTER_AREA)
-            if prev is None or np.count_nonzero(cv.absdiff(tiny,prev)>20)>29 or time.time()-lastRead>3:
-                prev=tiny;lastRead=time.time()
-                cached=kind(' '.join(ocr(api,strip,min(1.25,2400/w))))
-                if register.active and not cached:cached='Inventar'
-            if not cached:
-                small=None;status('Aktiv · Menüsuche');continue
-            stamp=cv.resize(g,(360,160),interpolation=cv.INTER_AREA)
-            if small is not None and (time.time()-lastFull<(0.85 if register.active else 2.5) or (not (wheel and wheel.running) and np.count_nonzero(cv.absdiff(small,stamp)>14)<50)):
-                status('Aktiv · '+data.get('screen',cached));continue
-            small=stamp;lastFull=time.time()
+            tick=time.monotonic()
+            if phase.poll(tick)!=raid:
+                raid=phase.active
+                pace=ScanPace()
+            data['inRaid']=raid
+            trail.configure(prefs,phase.key if raid else None)
+            if raid and wheel and wheel.running:wheel.stop('Raid erkannt')
+            manual=bool(task_id and not raid and not register.active)
+            passive=not task_id and task_sync.passive_page(g,prefs,raid,register.active or (wheel and wheel.running))
+            if manual or passive:
+                if quests.due(g,tick,cv):
+                    if task_api is None:
+                        task_api=engine()
+                        task_api.SetPageSegMode(tess.PSM.SINGLE_LINE)
+                    stage,rows=task_sync.read_page(g,lambda tile:task_line(task_api,tile),
+                        lambda tile:ocr(api,tile,1.6),names,lookup)
+                    fresh=read(BOOK,{})
+                    now=int(time.time())
+                    if game()!=bound or fresh.get('sightPaused') or fresh.get('syncRequest') or task_sync.request(fresh,now)!=task_id or phase.poll(time.monotonic()):continue
+                    quests.accept(stage,rows,now)
+                    if manual or rows:
+                        data.update(screen='Aufgaben',scan=now)
+                        status('Aktiv · Aufgaben-Sync' if manual else 'Aktiv · Aufgaben automatisch',True)
+                        continue
+                if manual:
+                    status('Aktiv · Aufgaben-Sync')
+                    continue
+            elif task_api is not None:
+                task_api.End()
+                task_api=None
+                quests.stamp=None
+                pace=ScanPace()
+            if not pace.inspect(api,g,tick,raid,register.active and not raid,wheel and wheel.running):
+                if raid:trail.offer(photo,tick,False)
+                label=('Raid · Inventar' if pace.header else 'Raid · Sparmodus') if raid else pace.mode or 'Menüsuche'
+                status('Aktiv · '+label);continue
             samples=[]
-            found=analyze(api,g,cached,samples if register.active or register.enabled else None)
+            found=analyze(api,g,pace.header,samples if not raid and (register.active or register.enabled) else None,raid=raid)
+            pace.mode=found['mode']
             if game()!=bound or read(BOOK,{'sightPaused':True}).get('sightPaused'):continue
+            if phase.poll(time.monotonic())!=raid:continue
+            if raid:trail.offer(photo,tick,True)
             now=int(time.time())
             if not register.configure(read(BOOK,{}),now):
                 if not (wheel and wheel.running and not wheel.down and (relay_scroll.thumb(g) or 0)>6):
                     for side,img,labels in samples:register.ingest(side,img,labels,now)
-            else:small=None
-            if wheel and wheel.running:
+            else:pace=ScanPace()
+            if not raid and wheel and wheel.running:
                 gear=any(side=='Lager' for side,_,_ in samples) and found.get('side')=='Lager'
                 if gear:
                     title=' '.join(ocr(api,g[:round(h*.046),:],1)).upper()
@@ -232,7 +380,7 @@ def run():
                     while not q.empty():
                         try:q.get_nowait()
                         except queue.Empty:break
-                    lastFull=time.time()
+                    pace.last_full=time.monotonic()
             samples.clear()
             data.update(screen=found['mode'],scan=now)
             if found['items'] or found.get('other'):data['inventory']={'at':now,**found}
@@ -240,7 +388,7 @@ def run():
                 rows=[dict(x,at=now) for x in found['tasks']]
                 keys={(x['name'],x['action']) for x in rows}
                 data['tasks']=(rows+[x for x in data.get('tasks',[]) if (x['name'],x['action']) not in keys and now-x['at']<86400])[:40]
-            status('Aktiv · '+found['mode'],True)
+            status('Aktiv · '+('Raid · Inventar' if raid else found['mode']),True)
         except Exception as exc:
             if wheel and wheel.running:wheel.stop('Lesefehler · angehalten')
             status('Fehler · '+type(exc).__name__,True);time.sleep(2)

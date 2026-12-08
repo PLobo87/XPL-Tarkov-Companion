@@ -6,7 +6,7 @@ function fieldCases(root,editQuantity){
  let focus=-1,art={},rows=[],snapshot={},aliases={},query='',warnings='',extraOnly=false;
  const q=s=>root.querySelector(s);
  root.innerHTML='<div class="caseHead"><h1>Lager</h1><div id="caseCount"></div><div class="caseModes"><button id="roomToggle" hidden>3D-Raum</button><button id="caseExtra">Über Reserve</button><button id="caseList">Listenansicht</button></div></div><div class="caseDeck"></div><div class="caseFoot"><span id="caseLegend"></span><button id="caseCoverage"></button></div>';
- const category=t=>['AI-2','CMS','Bandage','Grizzly','Analgin','SJ6','OScope','AFAK','Propital','Splint','Car medkit'].includes(t.name)?1:['Berkut','Mechanism','LK 3F','Takedown'].includes(t.name)?3:['MRE','Iskra','Crackers','Emelya','Saury','Squash','Herring','Croutons','Sugar','Mayo','Peas','Noodles','Tarker','Salt','Humpback'].includes(t.name)?0:({'Proviant':0,'Medizin':1,'Rucksäcke':3}[t.group]??2);
+ const category=t=>['AI-2','CMS','Bandage','Grizzly','Analgin','SJ6','OScope','AFAK','Propital','Splint','Car medkit'].includes(t.name)?1:['Berkut','Mechanism','LK 3F','Takedown'].includes(t.name)?3:['MRE','Iskra','Crackers','Emelya','Saury','Squash','Herring','Croutons','Sugar','Mayo','Peas','Noodles','Tarker','Salt','Humpback','Sprats','Pâté','Water','Wasser'].includes(t.name)?0:({'Proviant':0,'Medizin':1,'Rucksäcke':3}[t.group]??2);
  const image=t=>typeof medicalIcons!=='undefined'&&medicalIcons.has(t.name)?'<img alt="" draggable="false" src="'+medicalIcons.get(t.name)+'">':art[t.name]?.src?.startsWith('data:image/')?'<img alt="" draggable="false" src="'+esc(art[t.name].src)+'">':'<span class="caseMissing">'+esc(t.name.slice(0,2).toUpperCase())+'</span>';
  const total=a=>a.reduce((n,t)=>n+t.qty,0), amount=a=>(a.every(t=>t.verified)?'':'≈ ')+total(a);
  const shape=i=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+symbols[i]+'"/></svg>';
@@ -31,7 +31,7 @@ function fieldCases(root,editQuantity){
   const matches=rows.filter(match),n=matches.length;
   room?.sync(labels.map((_,i)=>matches.filter(t=>category(t)===i).length),
    snapshot.profile?labels.map((_,i)=>total(matches.filter(t=>category(t)===i))/snapshot.profile.capacity):null,
-   Object.fromEntries(['AI-2','Bandage','CMS'].map(name=>[name,total(matches.filter(t=>t.name===name))])));
+   matches.reduce((q,t)=>{q[t.name]=(q[t.name]||0)+t.qty;return q},Object.create(null)));
   q('#caseCount').innerHTML='<b>'+new Set(rows.map(t=>t.name)).size+'</b> Arten <i></i> <b>'+amount(rows)+'</b> Stück'+(query||extraOnly?' <i></i> <b>'+n+'</b> Treffer':'');
   root.querySelectorAll('[data-piece]').forEach(b=>{const hit=match(rows[+b.dataset.piece]);b.classList.toggle('caseDim',!hit);b.classList.toggle('caseHit',!!(query||extraOnly)&&hit)});
  }

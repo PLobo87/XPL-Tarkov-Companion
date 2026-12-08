@@ -50,7 +50,7 @@ function help(){
  <div class="flex"><button id="export">Notizen exportieren</button>${urlLink('/maps/credits.html','Kartenquellen')}</div>`);
  $('#export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(book,null,2)],{type:'application/json'}));a.download='xPL-Notizen.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
 }
-function go(dest,marker=''){
+function go(dest,marker='',estimateUntil=0){
  if(dest==='help')return help();
  if(dest==='tarkov')dest='map';if(dest==='raids')dest='time';
  if(maps.some(x=>x.id===dest)){book.map=dest;dest='map'}
@@ -65,7 +65,8 @@ function go(dest,marker=''){
  if(page==='lager'&&['entwurf','entwurf-b','entwurf-c'].includes(marker)){
   location.replace('/look.html#'+(marker==='entwurf-c'?'c':marker==='entwurf-b'?'b':'a'));return;
  }else if(page==='sync')syncPage();else if(page==='lager')currentInventory(marker);
- else ({map:mapPage,plan:planPage,time:timePage,diary:diaryPage,supplies:suppliesPage})[page](marker);
+ else if(page==='map')mapPage(marker,estimateUntil);
+ else ({plan:planPage,time:timePage,diary:diaryPage,supplies:suppliesPage})[page](marker);
  if(location.hash!=='#'+(page==='map'?book.map:page))history.replaceState(null,'','#'+(page==='map'?book.map:page));
  persist();
 }
@@ -80,7 +81,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='/'){e.preventDefault();$('input[type=search]')?.focus()}
  if(e.key==='Escape'&&page==='map')$('#fit')?.click();
 });
-function mapPage(marker){
+function mapPage(marker,estimateUntil=0){
  if(!maps.length){show(head('Lokale Installation','Karten')+'<p>Keine Karten installiert. Hinweise zur Einrichtung stehen in BUILD.md.</p><button data-go="lager">Lager öffnen</button>');return}
  const m=maps.find(a=>a.id===book.map)||maps[0];book.map=m.id;
  const categories={loot:'Fundorte',exit:'Ausgänge',quest:'Quests',poi:'Orte',own:'Eigene'};
@@ -95,6 +96,7 @@ function mapPage(marker){
  <aside class="side"><div><div class="eyebrow">Escape from Tarkov</div><div class="row"><h1>${m.name}</h1><div id="roles"></div></div></div>
  ${inp('mq','Ort oder Ausgang suchen')}<div class="filters" id="filters"></div><div id="focus"></div><div id="places"></div><div class="shy">Aktive Ausgänge im Raid mit zweimal O prüfen.</div></aside>`;
  const field=$('#field'),terrain=$('#terrain'),marks=$('#marks'),places=$('#places');
+ let estimate=null,expiry;
  const valid=p=>(side==='Alle'||p.side===side||p.side==='Beide'||!p.side);
  function position(){
   const w=field.clientWidth,h=field.clientHeight;
@@ -111,14 +113,14 @@ function mapPage(marker){
   for(const {b,p,x,y} of pins){
    const label=$('span',b);label.style.display='block';label.style.transform='';
    const lw=label.offsetWidth,lh=label.offsetHeight;
-   const offset=font*(p===selection?1.17:.89);
+   const offset=font*(p===estimate?2.45:p===selection?1.17:.89);
    let best=null;
    for(const [dx,dy] of [[-lw/2,offset],[-lw/2,-offset-lh],[offset,-lh/2],[-offset-lw,-lh/2]]){
     const rect=[x+dx-3,y+dy-2,x+dx+lw+3,y+dy+lh+2];
     if(rect[0]<2||rect[1]<0||rect[2]>w-2||rect[3]>h||taken.some(t=>collides(t,rect)))continue;
     best={dx,dy,rect};break;
    }
-   if(best){label.style.left='calc(50% + '+best.dx+'px)';label.style.top='calc(50% + '+best.dy+'px)';taken.push(best.rect)}
+   if(best){label.style.transform='none';label.style.left='calc(50% + '+best.dx+'px)';label.style.top='calc(50% + '+best.dy+'px)';taken.push(best.rect)}
    else{label.style.display=p===selection?'block':'none';label.style.left='';label.style.top=''}
   }
  }
@@ -127,10 +129,18 @@ function mapPage(marker){
   $('#filters').innerHTML=Object.entries(categories).filter(([k])=>points.some(p=>p.type===k&&valid(p))).map(([k,l])=>`<button data-filter="${k}" class="pill ${k} ${hidden.has(k)?'':'on'}">${ico(k)}${l}</button>`).join('');
   list=points.filter(p=>valid(p)&&!hidden.has(p.type)&&(!q||norm(p.name).includes(q)||norm(p.note||'').includes(q)));
   if(!list.includes(selection))selection=null;
+  if(selection!==estimate)estimate=null;
   const p=selection;
   $('#focus').innerHTML=p?`<div class="focuscard ${p.type}"><div class="row"><strong>${esc(p.name)}</strong>${btn('close','Auswahl lösen','id="unpick"')}</div><div class="sub">${esc(p.note||({exit:'Möglicher Ausgang · '+p.side,poi:'Orientierungspunkt',own:'Eigene Markierung'})[p.type])}</div>${p.type==='own'?'<button id="removePin">Markierung löschen</button>':''}</div>`:'';
   if(p&&p.type!=='loot')appendSupplyLink(m,p);
   marks.innerHTML=list.map(p=>`<button data-i="${points.indexOf(p)}" class="pin ${p.type} ${p===selection?'selected':''}" title="${esc(p.name)}" aria-label="${esc(p.name)}"><i>${ico(p.type)}</i><span>${esc(p.name)}</span></button>`).join('');
+  if(estimate){
+   const ping=$('.pin.selected',marks),label=$('span',ping);
+   ping.classList.add('estimate');
+   label.textContent='Hier vermutet · '+estimate.name;
+   ping.setAttribute('aria-label',label.textContent);
+   $('#focus .sub').textContent='Geschätzter Standort · aus dem Spielbild';
+  }
   const prev=places.scrollTop;
   places.innerHTML=Object.entries(categories).map(([k,l])=>{
    const a=list.filter(p=>p.type===k).sort((a,b)=>a.name.localeCompare(b.name,'de'));
@@ -158,7 +168,7 @@ function mapPage(marker){
    if(b.id==='unpick'){selection=null;draw()}
    if(b.id==='removePin'){book.pins=book.pins.filter(a=>a!==selection);selection=null;refreshPoints();persist();draw()}
  }
- $screen.addEventListener('click',clicked);teardown=()=>$screen.removeEventListener('click',clicked);
+ $screen.addEventListener('click',clicked);teardown=()=>{clearTimeout(expiry);$screen.removeEventListener('click',clicked)};
  field.onwheel=e=>{e.preventDefault();const r=field.getBoundingClientRect();scaleBy(Math.exp(-Math.sign(e.deltaY)*.19),e.clientX-r.left,e.clientY-r.top)};
  field.onpointerdown=e=>{
   if(e.button!==0||e.target.closest('button,a,.float'))return;
@@ -176,7 +186,11 @@ function mapPage(marker){
  field.onpointermove=e=>{if(!shift)return;u=Math.max(0,Math.min(1,shift.u-(e.clientX-shift.x)/(m.width*scale)));v=Math.max(0,Math.min(1,shift.v-(e.clientY-shift.y)/(m.height*scale)));if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(field.isConnected)position()})};
  field.onpointerup=field.onpointercancel=()=>{shift=null;field.classList.remove('drag')};
  resize=position;
- const chosen=marker&&(points.find(p=>norm(p.name)===norm(marker))||points.find(p=>norm(p.name).includes(norm(marker))));
+ const chosen=marker&&(points.find(p=>norm(p.name)===norm(marker))||(!estimateUntil&&points.find(p=>norm(p.name).includes(norm(marker)))));
+ if(chosen&&estimateUntil>Date.now()){
+  estimate=chosen;
+  expiry=setTimeout(()=>{if(estimate){estimate=null;selection=null;draw()}},estimateUntil-Date.now());
+ }
  if(chosen){hidden.delete(chosen.type);if(!valid(chosen))side='Alle';select(chosen)}else{draw();if(marker)toast('Ort auf dieser Karte nicht gefunden.')}
  document.fonts.ready.then(()=>{if(field.isConnected)position()})
 }
@@ -213,7 +227,7 @@ function command(c){
  if(!c?.id||c.id===lastCmd)return false;
  lastCmd=c.id;localStorage.setItem('lastCmd',lastCmd);
  if(['PMC','Scav','Alle'].includes(c.side))book.side=c.side;
- if($('#dialog').open)$('#dialog').close();go(c.to,c.marker);return true
+ if($('#dialog').open)$('#dialog').close();go(c.to,c.marker,c.estimateUntil);return true
 }
 async function tick(){
  try{
@@ -230,8 +244,14 @@ async function init(){
  [db,maps,lootData]=await Promise.all([api('start'),fetch('/maps/index.json').then(r=>r.json()),fetch('/loot.json').then(r=>r.json()).catch(()=>({}))]);
  lastCmd=localStorage.getItem('lastCmd')||'';
  book={page:maps.length?'map':'lager',map:'woods',side:'PMC',pins:[],shop:[],quests:[],...db.book};
+ const savedTasks=await fetch('/task-roster.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+ mergeTaskRoster(book,savedTasks);
  book.wants??={};installReader();if(typeof installActivity==='function')installActivity();if(typeof installSight==="function")installSight();
- if(!command(db.view))go(location.hash.slice(1)||book.page);
+ const dest=location.hash.slice(1)||book.page;
+ if(!command(db.view)){
+  const resume=db.view?.estimateUntil>Date.now()&&db.view.to===dest&&book.map===dest;
+  if(resume)go(dest,db.view.marker,db.view.estimateUntil);else go(dest);
+ }
  tick();
 }
 window.addEventListener('hashchange',()=>{if(book)go(location.hash.slice(1))});

@@ -1,0 +1,40 @@
+// Exercise the real map helpers without accessing a player's notebook.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const scope={};
+vm.runInNewContext(fs.readFileSync(__dirname+'/dist/diary.js','utf8'),scope);
+const r={id:'woods'},n={at:'2000-01-01T12:30:00',reconstructed:true,routeOrder:1,place:{name:'Wald',x:.2,y:.5},label:'Original'};
+const key=scope.tripImageKey(r,n);
+const override={edits:{[key]:{name:'Berg',x:.8,note:'Korrektur'}}};
+const edited=scope.tripPoint(r,override,n);
+assert.equal(edited.place.name,'Berg');
+assert.equal(edited.label,'Korrektur');
+assert.equal(edited.place.x,.8);
+assert.equal(scope.tripImageKey(r,edited),key);
+assert.equal(scope.tripPoint(r,{},n).place.x,.2);
+assert.equal(n.label,'Original');
+assert.equal(scope.tripTime(edited),'Nacherzählt');
+const prints=points=>{const out=[];scope.walkTrail(points,1000,700,20,(...p)=>out.push(p));return out};
+assert.equal(prints([n.place,n.place]).length,0);
+const p=prints([n.place,edited.place,{x:.9,y:.8}]);
+assert(p.length>30);
+assert(p.every(([x,y,a,s],i)=>Number.isFinite(x+y+a)&&s===(i%2?-1:1)));
+assert(p[0][1]>350&&p[1][1]<350);
+assert(prints([n.place,{x:.5,y:.5}]).length<prints([n.place,edited.place]).length);
+const flat=[{x:100,y:350},{x:900,y:350}];
+const curve=scope.trailSegment(flat,1,1000,700);
+const zoom=scope.trailSegment(flat.map(p=>({x:3*p.x,y:3*p.y})),1,3000,2100);
+assert.equal(curve.at(0),flat[0]);
+assert.equal(curve.at(1),flat[1]);
+let maxDrift=0;
+for(let k=0;k<=100;k++){
+ const pos=curve.at(k/100),large=zoom.at(k/100);
+ assert(Math.hypot(pos.x*3-large.x,pos.y*3-large.y)<1e-8);
+ maxDrift=Math.max(maxDrift,Math.abs(pos.y-350));
+}
+assert(maxDrift>12&&maxDrift<32);
+const horizontal=[{x:.1,y:.5},{x:.9,y:.5}],steps=prints(horizontal);
+assert.deepEqual(steps,prints(horizontal));
+const gaps=steps.slice(1).map(([x],i)=>x-steps[i][0]);
+assert(Math.min(...gaps)<14&&Math.max(...gaps)>22);
+assert(steps.some(([, ,a])=>Math.abs(a-Math.PI/2)>.4));
+console.log('Diary: trail, sides, movement, original, photo key and unknown time OK');

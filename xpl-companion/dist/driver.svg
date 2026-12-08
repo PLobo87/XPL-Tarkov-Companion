@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="310" viewBox="0 0 520 310" fill="none">
+ <defs>
+  <linearGradient id="steel" x2="0" y2="1">
+   <stop stop-color="#44433c"/><stop offset=".13" stop-color="#c5c6bb"/><stop offset=".24" stop-color="#fffdec"/><stop offset=".39" stop-color="#a8acaa"/><stop offset=".6" stop-color="#686d6e"/><stop offset=".86" stop-color="#333633"/><stop offset="1" stop-color="#8f948b"/>
+  </linearGradient>
+  <linearGradient id="grip" x2=".03" y2="1">
+   <stop stop-color="#452711"/><stop offset=".08" stop-color="#9f6327"/><stop offset=".22" stop-color="#edaa49"/><stop offset=".32" stop-color="#c88539"/><stop offset=".52" stop-color="#b97527"/><stop offset=".76" stop-color="#764010"/><stop offset=".93" stop-color="#42210a"/><stop offset="1" stop-color="#744218"/>
+  </linearGradient>
+  <linearGradient id="rubber" x2="0" y2="1">
+   <stop stop-color="#121313"/><stop offset=".14" stop-color="#4f514c"/><stop offset=".24" stop-color="#62655f"/><stop offset=".38" stop-color="#343731"/><stop offset=".66" stop-color="#242622"/><stop offset=".92" stop-color="#0b0c0b"/><stop offset="1" stop-color="#333630"/>
+  </linearGradient>
+  <filter id="wear" x="-10%" y="-30%" width="120%" height="160%" color-interpolation-filters="sRGB">
+   <feTurbulence type="fractalNoise" baseFrequency=".48 .62" numOctaves="3" seed="41" result="n"/>
+   <feColorMatrix in="n" type="saturate" values="0"/>
+   <feComposite in2="SourceGraphic" operator="in" result="cut"/>
+   <feBlend in="SourceGraphic" in2="cut" mode="soft-light"/>
+  </filter>
+  <filter id="soft" x="-25%" y="-60%" width="150%" height="230%"><feGaussianBlur stdDeviation="9"/></filter>
+  <pattern id="notches" width="9" height="58" patternUnits="userSpaceOnUse"><path d="M1 0v58" stroke="#010200" stroke-width="2"/><path d="M3 0v58" stroke="#c9c4aa" opacity=".23"/></pattern>
+ </defs>
+ <g transform="translate(260 155) rotate(-29) translate(-260 -155)">
+  <g filter="url(#soft)" fill="#030609" opacity=".88">
+   <path d="M21 168H306V184H21z"/><rect x="258" y="126" width="239" height="93" rx="38"/>
+  </g>
+  <g filter="url(#wear)">
+   <path d="M17 151L51 146H283V164H51L17 159Z" fill="url(#steel)" stroke="#292c29"/>
+   <path d="M16 150L53 146L64 150L45 154H15ZM16 160L49 155L62 159L51 164Z" fill="#343938"/>
+   <path d="M15 154H49L58 151L45 157L15 158Z" fill="#8d9189"/><path d="M65 149H259" stroke="#e2ded1" stroke-dasharray="27 2 42 13 54 7" opacity=".84"/>
+   <path d="M197 158l-12 1m42 0h19m-177-4h39m39 1h16" stroke="#2b312d" opacity=".5"/>
+   <path d="M251 141L274 136V174L251 169Z" fill="url(#steel)"/>
+   <rect x="256" y="134" width="29" height="42" rx="7" fill="url(#rubber)"/>
+   <path d="M269 125Q270 120 278 120Q296 130 315 127L352 114Q365 109 383 109H449Q483 111 494 137V172Q487 197 450 201H378Q362 201 348 195L315 183Q296 180 278 190Q270 191 269 185Z" fill="url(#grip)" stroke="#21180e" stroke-width="2"/>
+   <path d="M280 122Q298 133 320 125L350 115C365 110 385 108 404 109H455Q476 112 486 124L442 128L395 126L344 136L318 139L280 135Z" fill="url(#rubber)"/>
+   <path d="M282 176Q319 165 354 180Q373 186 404 183L488 181Q479 197 451 201L379 201Q359 199 338 191L310 182L280 188Z" fill="url(#rubber)"/>
+   <path d="M308 147L366 137Q375 135 390 135H467L473 144V165L466 173H384Q370 173 355 169L306 162Q299 155 308 147Z" fill="url(#rubber)" stroke="#9c5e1e" stroke-width="2"/>
+   <path d="M307 149L367 139H389" stroke="#ada790" stroke-width="1.5" opacity=".55"/>
+   <path d="M440 111Q455 155 440 199M457 114Q472 157 457 196" stroke="#080b09" opacity=".32" stroke-width="2"/>
+   <path d="M271 127V184M279 124V185" stroke="#edb65f" opacity=".45" stroke-width="2"/>
+   <path d="M316 148L350 142V166L316 161ZM410 138H437V171H410Z" fill="url(#notches)"/>
+   <text x="365" y="160" fill="#c6bd9f" font-family="monospace" font-size="15" font-weight="bold" letter-spacing="2">XPL</text>
+   <path d="M474 119Q484 149 474 191Q504 177 494 139Q489 126 474 119Z" fill="url(#rubber)"/>
+   <path d="M283 138L303 140L337 136L385 129M385 130H409M415 129H425M372 112H413M445 113L454 114" stroke="#fff1b1" stroke-width="2" opacity=".63"/>
+   <path d="M334 126l8 3m-7-2 2 2m105 33-5 5m5-4-1 3m-40-47-10-4m-100 31 5-6m69 34-4 4m68-50 7-6m42 58 2-5m-176-4-4 3m-16-16-3 7" stroke="#f1ddaf" opacity=".5" stroke-width="1.2"/>
+  </g>
+ </g>
+</svg>

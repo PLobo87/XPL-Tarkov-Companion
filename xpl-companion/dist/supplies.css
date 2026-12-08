@@ -1,4 +1,95 @@
 .loot{--c:#f8be95}.pin.loot i{background:#542c1d}.supply progress{accent-color:var(--mint);width:100%;height:.65rem;margin:1rem 0}.supply input{width:5.4rem}.supply .row{margin-bottom:.75rem}.supply form{margin-top:1rem}.supply small,#readerStatus{color:var(--mint)}#readerStop{color:var(--orange);border-color:currentColor}#readerStop[hidden]{display:none}#sref{display:block;width:100%;margin:.7rem 0 1rem}#suggest .todo{justify-content:space-between}#readHint{font-size:.85rem;color:var(--mint)}.focuscard button:not(.icon){margin-top:.5rem}
+.questLine{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.85rem 0;border-top:1px solid var(--edge);flex-wrap:wrap}
+.questLine .hint{font-size:.84rem;margin:.22rem 0;line-height:1.45}
+.questLine strong,#taskStatus,#watchInfo{color:var(--mint);font-variant-numeric:tabular-nums}
+.questLine strong{font-size:.93rem;white-space:nowrap;padding:.45rem .7rem;border-radius:.45rem;background:#153734}
+.questCard .sectionHead{flex-wrap:wrap;gap:.5rem}
+.syncMission [hidden],.syncLower [hidden],#raidTaskHint[hidden]{display:none}
+.syncMission{background:linear-gradient(112deg,#15232a,#111b23 64%);border:1px solid #314750;border-radius:.9rem;overflow:hidden}
+.missionTop,.missionHeading,.questTitle,.questSource,.questClock,.firMark,.questEmpty,.syncLower h2{display:flex;align-items:center}
+.missionTop,.questTitle,.questSource{flex-wrap:wrap}
+.missionTop{padding:1.04rem 1.35rem;justify-content:space-between;gap:.8rem}
+.missionHeading{gap:.85rem}
+.missionMark{display:grid;place-items:center;color:var(--mint);background:#193433;border:1px solid #335953;width:2.55rem;height:2.55rem;border-radius:.55rem}
+.missionMark .ico{width:1.45rem;height:1.45rem}
+#taskStatus{font-size:.77rem;line-height:1.4;margin-top:.18rem;color:#adc0ca}
+#taskStatus:before{content:'';display:inline-block;vertical-align:.09rem;width:.37rem;height:.37rem;background:#8896a0;margin-right:.42rem;border-radius:100%}
+.isReading #taskStatus:before{background:var(--mint);box-shadow:0 0 .45rem #46efcd99}
+.syncMission .tools [data-go=supplies]{color:var(--mint);border-color:#3a655d;background:#193332}
+#questNeeds{container-type:inline-size}
+.questExtras{padding:0 1.25rem}
+#taskRoster{border-top:1px solid var(--edge);background:#121e24}
+#taskRoster summary{padding:.88rem 1.35rem;cursor:pointer;color:var(--mint)}
+#taskRoster summary span{color:var(--dim);margin-left:.7rem;font-size:.81rem}
+.rosterGrid{padding:0 1.35rem 1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:1.55rem}
+.rosterGrid h3{font-size:.86rem;color:var(--dim);margin:0 0 .45rem}
+.rosterGrid section{max-height:42vh;overflow:auto;scrollbar-color:#456169 transparent;padding-right:.6rem}
+.rosterEntry{display:grid;grid-template-columns:1fr auto;gap:.22rem .7rem;align-items:center;font-size:.88rem;padding:.62rem 0;border-top:1px solid var(--edge)}
+.rosterEntry strong{color:var(--mint);font-variant-numeric:tabular-nums}
+.rosterEntry small,.rosterEntry p{display:block;color:var(--dim);font-size:.8rem;margin:.18rem 0 0;line-height:1.45}
+.rosterEntry p{grid-column:1/-1;color:#e3cca3}
+.questFeature{display:grid;grid-template-columns:24% minmax(0,1fr) 32%;align-items:center;gap:1.5rem;background:linear-gradient(100deg,#202925,#121a20 52%,#111b20);border-block:1px solid #344348;padding-right:1.6rem;min-height:12.3rem}
+.questFeature+.questFeature{border-top:none}
+.questArt{position:relative;display:grid;place-items:center;isolation:isolate;overflow:hidden;align-self:stretch;border-right:1px solid #40504d;background:radial-gradient(ellipse at 42% 42%,#53513a70,transparent 71%),linear-gradient(137deg,#313a33,#172123 85%)}
+.questArt:before{content:'';position:absolute;inset:0;background-image:linear-gradient(#afc7b50d 1px,transparent 1px),linear-gradient(90deg,#afc7b50d 1px,transparent 1px);background-size:1.6rem 1.6rem;mask-image:linear-gradient(145deg,#000 20%,#0007)}
+.questArt:after,.questArt i{content:'';position:absolute;inset:.65rem;background:linear-gradient(#acb4a1,#acb4a1) 0 0 / .6rem 1px,linear-gradient(#acb4a1,#acb4a1) 0 0 / 1px .6rem,linear-gradient(#acb4a1,#acb4a1) 100% 100% / .6rem 1px,linear-gradient(#acb4a1,#acb4a1) 100% 100% / 1px .6rem;background-repeat:no-repeat;opacity:.67}
+.questArt i{transform:scaleX(-1)}
+.questArt img{width:94%;height:100%;max-height:12.5rem;object-fit:contain;position:relative}
+.questArt>.ico{width:4rem;height:4rem;color:#a6bba9}
+.questArt span{position:absolute;bottom:.86rem;right:1.1rem;font:600 .61rem/1.1 monospace;color:#b1b9a2;letter-spacing:.1em}
+.questDetail{padding:1rem 0;overflow-wrap:anywhere}
+.questTitle{gap:.5rem .85rem}
+.questTitle h3{font:700 clamp(1.7rem,3.2cqw,2.65rem)/1.08 Barlow,Inter,sans-serif;text-transform:uppercase;letter-spacing:.015em;color:#f7f1df}
+.questAlias{margin-top:.24rem;color:#a5b1b6;font-size:.92rem}
+.firMark{font-size:.71rem;font-weight:650;gap:.25rem;padding:.19rem .48rem;color:#edce9a;border:1px solid #6b5638;border-radius:.24rem;background:#3a3023}
+.firMark .ico,.questClock .ico{width:.9rem;height:.9rem}
+.questSource{margin-top:1rem;gap:.42rem .65rem;font-size:.9rem;color:#d9e0e3}
+.questSource b{color:var(--mint);padding-right:.65rem;border-right:1px solid #50636a}
+.questClock{color:#b4c1c7;gap:.35rem;font-size:.8rem;flex-basis:100%}
+.questMetrics{padding:1.2rem 0}
+.questNum{display:grid;grid-template-columns:1.2fr 1fr 1.25fr;gap:.7rem;align-items:start}
+.questNum small{font-weight:550;display:block;color:#b4c3cb;font-size:.8rem}
+.questNum b{font:700 2.45rem/1.15 Barlow,Inter,sans-serif;display:block;margin-top:.16rem}
+.questNum em{font-size:1.4rem;font-style:normal;color:var(--dim)}
+.questShort b,.questShort small{color:var(--orange)}
+.questReady b,.questReady small{color:var(--mint)}
+.questMeter{height:.38rem;background:#34444b;position:relative;overflow:hidden;border-radius:.12rem;margin:.75rem 0 .53rem}
+.questMeter i{display:block;height:100%;background:var(--mint)}
+.questMeter s{position:absolute;inset-block:0;width:.24rem;background:#111b20;transform:translateX(-50%)}
+.questFoot{color:#99abb3;font-size:.74rem}
+.questEmpty{padding:1.6rem;gap:1rem;background:#101920;border-block:1px solid var(--edge)}
+.questEmpty .ico{color:var(--mint);width:2rem;height:2rem}
+.questEmpty p,.syncHelp p{color:var(--dim);font-size:.86rem;margin-top:.35rem}
+.syncHelp{font-size:.81rem;color:#b4c5cc}
+.syncHelp summary{cursor:pointer;width:fit-content}
+.syncHelp summary:hover{color:var(--mint)}
+.syncMission>.syncHelp{padding:.68rem 1.35rem}
+.syncLower{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;margin-top:1.2rem}
+.syncLower>.card{margin:0;display:flex;align-items:start;gap:.52rem;flex-direction:column}
+.syncLower .sectionHead{width:100%;gap:.6rem;flex-wrap:wrap;margin:0 0 .35rem}
+.syncLower h2{gap:.6rem;font-size:1.14rem}
+.syncLower h2 .ico{color:var(--mint)}
+.syncLower .hint{font-size:.82rem;margin:0;line-height:1.55}
+.syncLower [role=status]{font-size:.88rem;color:#ccdadf}
+.syncLower #relayState{font-size:.76rem;font-weight:500;color:var(--dim)}
+.syncLower .tools{margin-top:.42rem}
+.syncLower .syncHelp{margin-top:.26rem}
+@container (max-width:62rem){
+ .questFeature{grid-template-columns:31% 1fr;gap:0 1.15rem;padding-right:1rem}
+ .questArt{grid-row:span 2}.questArt img{max-height:11rem}
+ .questDetail{padding-bottom:.5rem}.questMetrics{padding:.5rem 0 1rem}
+ .questSource{margin-top:.55rem}.questNum b{font-size:1.9rem}
+}
+@container (max-width:34rem){
+ .questFeature{grid-template-columns:27% 1fr;gap:.7rem;padding:.9rem}
+ .questDetail{padding:0}.questTitle h3{font-size:1.34rem}
+ .questArt{grid-row:auto;border:none;min-height:5rem}.questArt span{display:none}
+ .questMetrics{grid-column:1/-1;padding:.35rem 0 0}
+ .questNum small,.questFoot{font-size:.73rem}
+}
+@media(max-width:980px){.syncLower{grid-template-columns:1fr}.missionTop{padding:1rem}}
+#questNeeds:empty{display:none}
+#raidTaskHint{position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%);z-index:91;max-width:min(48rem,90vw);border:1px solid var(--mint);border-radius:.7rem;box-shadow:0 .4rem 1.5rem #0008;background:#10292b;color:#e3fff9;font-weight:650;padding:.9rem 1.2rem;pointer-events:none}
 .stockNote{color:var(--dim);font-size:.87rem;margin:-.35rem 0 1rem}
 .stockLayout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:1.2rem;align-items:start}
 .stockLayout>.card{margin:0;padding:1.1rem}

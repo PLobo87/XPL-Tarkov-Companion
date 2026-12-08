@@ -34,7 +34,12 @@ def sendview(args):
     if dest not in allowed:raise SystemExit('Ziele: '+', '.join(allowed))
     rest=args[1:]
     role={'scav':'Scav','pmc':'PMC','alle':'Alle'}.get(rest[0].lower()) if rest and dest in ('woods','shoreline','interchange','tarkov') else None
-    s.save(UI,dict(id=str(time.time_ns()),to=dest,marker=' '.join(rest[1:] if role else rest)[:80],side=role))
+    words=rest[1:] if role else rest
+    view=dict(id=str(time.time_ns()),to=dest,side=role)
+    if words[:1]==['--estimate'] and len(words)>1:
+        words=words[1:]
+        view['estimateUntil']=int(time.time()*1000)+180000
+    s.save(UI,dict(**view,marker=' '.join(words)[:80]))
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def send(self,payload,status=200,kind='application/json; charset=utf-8'):
