@@ -3,7 +3,7 @@ function installActivity(){
  const trigger=$('#activity');
  trigger.onclick=()=>{
   dialog(title('Aktivität & Datenschutz',btn('close','Schließen','data-dismiss'))+
-   '<div id="activityBody">Lokale Daten werden geprüft …</div><p class="hint">XPL Tarkov Companion · Patrick Loboda · Eigener Code unter GPL v3</p>');
+   '<div id="activityBody">Lokale Daten werden geprüft …</div><p class="hint">XPL Tarkov Companion · Eigener Code unter GPL v3</p>');
   const target=$('#activityBody'),dlg=$('#dialog');
   let timer,closed=false;
   dlg.addEventListener('close',()=>{closed=true;clearTimeout(timer)},{once:true});

@@ -1,12 +1,12 @@
 # XPL Tarkov Companion · Lizenzhinweise
 
-Stand 8. Dezember 2026 · Projektinitiative und kreative Leitung Patrick Loboda
+Stand 8. Dezember 2026 · Projektinitiative und kreative Leitung XPL
 
 XPL Tarkov Companion und das optionale XPL Relay sind ein unabhängiges Community-Projekt für Escape from Tarkov. Alle sollen prüfen können, was die Programme tun, eigene Änderungen vornehmen und Verbesserungen weitergeben.
 
 ## Eigener Programmcode
 
-Copyright © 2026 Patrick Loboda für seine eigenen geschützten Beiträge.
+Copyright © 2026 XPL für eigene geschützte Beiträge.
 
 Der eigene Programmcode in xpl-companion und xpl-relay einschließlich der eigenen Tests und Build-Skripte wird unter der GNU General Public License, ausschließlich Version 3 (SPDX GPL-3.0-only), veröffentlicht. Der vollständige Lizenztext steht in LICENSE. Die Software wird ohne Gewährleistung bereitgestellt, soweit gesetzlich zulässig.
 

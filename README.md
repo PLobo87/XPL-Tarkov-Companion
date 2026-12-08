@@ -1,6 +1,6 @@
 # XPL Tarkov Companion
 
-Ein unabhängiges Community-Projekt von Patrick Loboda. Der Companion stellt Lager, Karten und Raid-Logbuch lokal bereit. XPL Relay ist eine optionale Eingabehilfe für Windows.
+Ein unabhängiges Community-Projekt von XPL. Der Companion stellt Lager, Karten und Raid-Logbuch lokal bereit. XPL Relay ist eine optionale Eingabehilfe für Windows.
 
 Der eigene Code steht unter [GNU GPL v3](LICENSE) (GPL-3.0-only). Siehe [Rechte und Drittinhalte](LIZENZHINWEISE.md) und [Nachbau und Prüfung](BUILD.md).
 
