@@ -21,6 +21,9 @@ main{min-width:0;min-height:0;overflow:auto}.mapLayout{height:100%;display:grid;
 #field.drag{cursor:grabbing}#field.pinning{cursor:crosshair}
 #terrain{position:absolute;pointer-events:none;transform-origin:0 0;top:0;left:0;filter:saturate(.8) brightness(.9);max-width:none}
 #marks{position:absolute;inset:0;pointer-events:none}
+.pin.planPin{z-index:11;--c:#66ffea}
+.pin.planPin:not(.estimate) i{display:grid;place-items:center;transform:none;width:1.75rem;height:1.75rem;border-radius:50%;border:3px solid #08232b;background:#66ffea;color:#061a21;font-weight:900;font-style:normal;box-shadow:0 0 0 2px #effff9,0 0 16px #0e2228}
+#marks .pin.planPin:not(.estimate) span{display:block!important;background:#08232bf5;color:#79ffed;border:2px solid #66ffea;font-size:1rem;font-weight:750;padding:.2rem .55rem}
 .pin{position:absolute;z-index:2;transform:translate(-50%,-50%);pointer-events:auto;border:0;padding:0;background:none!important;overflow:visible;color:var(--c);width:1.7rem;height:1.7rem;cursor:pointer}
 .pin i{display:grid;place-items:center;width:1.45rem;height:1.45rem;background:#08141df5;border:.11rem solid;border-radius:50%;box-shadow:0 2px 7px #020607a8}
 .pin .ico{width:.92rem;height:.92rem;stroke-width:2.3}
@@ -80,3 +83,56 @@ h1,h2,h3,b,strong{font-weight:650}h1{font:700 2.65rem/1.05 Barlow,Inter,sans-ser
 #stopForm input,#stopForm textarea{width:100%;display:block;margin-top:.35rem}
 #stopForm textarea{min-height:6rem}
 .tripkey button{pointer-events:auto;font-size:.8rem;padding:.25rem .55rem}
+#raidDeparture:not([hidden]){position:fixed;z-index:1100;bottom:1.35rem;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.7em;max-width:96vw;padding:.42em .86em;border:2px solid #ffe4ab;border-radius:.42em;background:#ffc363;color:#211403;box-shadow:0 .4rem 1.5rem #000b;pointer-events:none;font:700 clamp(18px,1.55vw,42px)/1.15 Barlow,Inter,sans-serif;white-space:nowrap}
+#raidDeparture.critical{background:#a72b19;border-color:#ffae89;color:white}
+body:has(#raidDeparture:not([hidden])) #raidTaskHint{bottom:5.7rem}
+#raidDeparture time{border-left:1px solid currentColor;padding-left:.6em;font:750 1.06em/1.1 Inter,sans-serif;font-variant-numeric:tabular-nums}
+#raidDeparture span{font:1.32em/1 "Segoe UI Symbol",sans-serif}
+@media(max-width:480px){#raidDeparture span{display:none}#raidDeparture:not([hidden]){font-size:16px;gap:.42em}}
+#mapBrief{flex:none;padding:.6rem .8rem;background:#112629;border:1px solid #295054;border-radius:10px}
+#mapBrief b,.briefGrid h3{color:#7be4cf}
+.briefScroll{max-height:clamp(74px,18vh,230px);overflow:auto}
+.briefRow{padding:.52rem 0;border-bottom:1px solid #ffffff14;overflow-wrap:anywhere}
+.briefRow small{display:block;color:#aabdc8;margin-top:.18rem}
+.briefGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:1.5rem}
+#mapBrief button{margin-left:auto;padding:.22rem .58rem}
+#relayToggle[role=switch]{display:inline-flex;align-items:center;gap:.65rem;min-height:42px}
+#relayToggle:before{content:"";width:36px;height:20px;border-radius:20px;background:radial-gradient(circle at 10px 10px,#e6eef2 0 7px,transparent 8px),#50606c}
+#relayToggle[aria-checked=true]{border-color:#58d4bd;color:#86f0d8;background:#102e30}
+#relayToggle[aria-checked=true]:before{background:radial-gradient(circle at 26px 10px,#102328 0 7px,transparent 8px),#65e4c9}
+.qCard{display:flex;align-items:flex-start;gap:.88rem;margin:.38rem 0;padding:.85rem 1rem;background:linear-gradient(105deg,#28271f,#1a2024 76%);border:1px solid #494536;border-left:3px solid #a68e60;border-radius:4px}
+.qCard:hover,.qCard:focus-within{background:linear-gradient(105deg,#373226,#20292c);border-color:#b79c67}
+.qGlyph{flex:none;display:inline-grid;place-items:center;width:2.4rem;height:2.4rem;background:#111719aa;color:#dac597;border:1px solid #bba27350;border-radius:3px}
+.qGlyph svg{width:63%;height:63%;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.qBody{flex:1;min-width:0}
+.qLine{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}
+.qLine strong{font:700 1.18rem/1.18 Barlow,sans-serif;color:#f0e9d8;overflow-wrap:anywhere}
+.qLine span{color:#e5c687;font-size:.86rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.qLine small{font-size:.77rem;line-height:1.35;color:#a9b5b6;overflow-wrap:anywhere}
+.qWiki{display:inline-block;color:#d9bd82;font-size:.8rem;white-space:nowrap;padding:.27rem .05rem;text-decoration:none}
+.qWiki:hover,.qWiki:focus-visible{color:white;text-decoration:underline}
+.qBody p{margin:.25rem 0 .45rem;font-size:.85rem;line-height:1.45;color:#d4dedf}
+.qBody progress{display:block;width:100%;height:3px;margin:.36rem 0 0;appearance:none;border:0}
+.qBody progress::-webkit-progress-bar{background:#465052}
+.qBody progress::-webkit-progress-value{background:#d7b26c}
+#mapBrief .qCard{padding:.52rem .55rem;gap:.5rem;margin:.25rem 0}
+#mapBrief .qGlyph{width:1.65rem;height:1.65rem}
+#mapBrief .qLine strong{font-size:1rem}
+#mapBrief .qBody p{font-size:.76rem}
+#mapBrief .briefScroll{max-height:clamp(110px,22vh,310px)}
+#planBrief .briefGrid h3{margin:1rem 0 .5rem;font:700 1.12rem Barlow,sans-serif;text-transform:uppercase;letter-spacing:.07em;color:#e3c587}
+.rosterEntry .qGlyph{width:1.6rem;height:1.6rem;vertical-align:middle;margin-right:.5rem}
+
+.qSwitch{margin:0 0 1rem;display:flex;flex-wrap:wrap;gap:.45rem}
+.qSwitch [aria-pressed=true]{color:#ffdfa0;border-color:#bb9a60;background:#393226}
+#qPersonal[hidden],#qLibrary[hidden],.qMore[hidden]{display:none}
+.qFilters,.qLinks{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
+.qFilters input{flex:2 1 16rem;min-width:0}
+.qFilters select{flex:1 1 9rem}
+.qInfo{font-size:.85rem;color:#aab5bb}.qInfo b{color:#e3c587}
+.qResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:.5rem}
+.qResults .qCard{margin:0;min-width:0}.qResults .qLine{flex-wrap:wrap}
+.qMore{display:block;margin:1rem auto}.qLinks{flex-shrink:0}.qLinks .qArt{color:#b4c6ce}
+
+#quitCompanion{flex:none;color:#cdbaa5}#quitCompanion svg{width:1.15rem;height:1.15rem}
+#quitCompanion:hover,#quitCompanion:focus-visible,#quitNow{color:#ffd2bc;border-color:#b17457;background:#482d24}

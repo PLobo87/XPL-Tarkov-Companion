@@ -6,7 +6,10 @@ ROOT=Path(__file__).resolve().parent
 V=ROOT/'vendor'
 WEB=ROOT/'dist'
 OUT=WEB/'sight.json'
-BOOK=ROOT/'data/notebook.json'
+from profiles import folder,snapshot
+MODE=os.environ.get('XPL_MODE','pvp')
+BOOK=folder(MODE)/'notebook.json'
+OUT=snapshot(MODE,'sight.json')
 os.environ['TESSDATA_PREFIX']=str(V)
 os.environ['OMP_THREAD_LIMIT']='1'
 sys.path.insert(0,str(V))
@@ -15,11 +18,13 @@ from windows_capture import WindowsCapture
 cv.setNumThreads(1)
 import stock_sync as sync
 import task_sync
-import raid_trail
+import task_walk
+task_walk.FILE=snapshot(MODE,'task-roster.json')
+import raid_trail, raid_menu
+import hideout_sync
 from journal import raid_id
 from sources import LOGS
-sys.path.insert(0,str(ROOT.parent/'xpl-relay'))
-try:import relay_scroll
+try:import relay_input as relay_scroll
 except ImportError:relay_scroll=None
 def read(path,default):
     try:return json.loads(path.read_text('utf-8-sig'))
@@ -30,12 +35,30 @@ items.update(['Poxeram','HDD','Ratchet','F scdr.','F scdr','USB-A','MTape','SPlu
 for group,place,goods in read(WEB/'bestand.json',{}).get('groups',[]):
     if group in ('Proviant','Medizin','Rucksäcke'):items.update(goods)
 items.update(['Humpback','AFAK','AI-2','Water','Car medkit','Propital','Splint'])
+from flight import MED_GROUPS
+items.update(name for group in MED_GROUPS.values() for name in group if name not in ('Car','CAT'))
 lookup={i.lower():i for i in items}
 lookup.update({'ai2':'AI-2','ai-2':'AI-2','al-2':'AI-2','a1-2':'AI-2','f scdr.':'Flat screwdriver','f scdr':'Flat screwdriver','measuring tape':'MTape','spark plug':'SPlug'})
 lookup.update({'pack of matches':'Matches','screw nuts':'Nuts','pack of screws':'Screws','electric drill':'Drill','bundle of wires':'Wires','hmatches':'Hunting matches','screwdr':'Screwdriver','screwdr.':'Screwdriver'})
+# Explicit container labels only. Seeing a case never establishes its contents.
+lookup.update({'ammo case':'Munitionskiste','ammo box':'Munitionskiste','ammobox':'Munitionskiste',
+               'weapon case':'Waffenkoffer','weapons case':'Waffenkoffer','magazine case':'Magazinkoffer',
+               'mag case':'Magazinkoffer','magbox':'Magazinkoffer','medicine case':'Medicine case',
+               'medcase':'Medicine case','items case':'Item case','icase':'Item case',
+               'holodilnick':'Holodilnick','injector case':'Injektortasche','injectors case':'Injektortasche',
+               'money case':'Geldkoffer','documents case':'Dokumententasche','keytool':'Schlüsseletui'})
 names=re.compile(r'(?<!\w)('+'|'.join(map(re.escape,sorted(lookup,key=len,reverse=True)))+r')(?!\w)',re.I)
 goal=re.compile(r'\b(find|hand over|handover|turn in|obtain|deliver|collect|found in raid|bring|submit)\b',re.I)
 ratio=re.compile(r'\b(\d{1,3})\s*/\s*(\d{1,3})\b')
+def sighting_rows(found,raid):
+    own=found['items']
+    other=found.get('other') or {}
+    groups=[('inventory','Inventar',own),('loot','Beute',other if found.get('side')=='Beute' else {})] if raid else [('inventory','Inventar',[*own,*other])]
+    for key,title,names in groups:
+        labels=list(dict.fromkeys(names))
+        if labels:
+            yield key,title+' · '+', '.join(labels[:3])+(' · weitere Arten: '+str(len(labels)-3) if len(labels)>3 else ''),tuple(sorted(labels))
+
 def kind(text):
     if re.search(r'\b(operational tasks|daily tasks?|weekly tasks?|objectives?|task objectives|quests?|find and transfer|find in raid|hand over)\b',text,re.I):return 'Aufgaben'
     if re.search(r'junk\s*box',text,re.I):return 'Junkbox'
@@ -152,6 +175,41 @@ def engine():
     lang=V/'eng.traineddata'
     if not lang.exists():lang.write_bytes(gzip.decompress((WEB/'ocr/eng.traineddata.gz').read_bytes()))
     return tess.PyTessBaseAPI(path=str(V),lang='eng',psm=tess.PSM.SPARSE_TEXT,oem=tess.OEM.LSTM_ONLY)
+def result_lines(api,g,wide=False):
+    h,w=g.shape
+    import raid_result
+    # Search the full width, including offset titles on ultrawide displays.
+    # Bound OCR work by the display aspect ratio, never a fixed sample point.
+    scale=min(1.6,1080/h,3840/w)
+    split=max(1,round(.19*h))
+    title=ocr(api,g[:split],scale)
+    if not wide and not raid_result.has_title(title):return title
+    lines=title+ocr(api,g[round(.15*h):round(.84*h)],scale)
+    if wide and not raid_result.has_title(title) and not raid_result.classify(lines):
+        # Retry faint or small headings with local contrast, only after raid end.
+        header=cv.createCLAHE(clipLimit=2.0,tileGridSize=(12,3)).apply(g[:split])
+        lines=ocr(api,header,min(2,scale*1.35))+lines
+    if raid_result.has_title(lines) and not raid_result.classify(lines):
+        # Dark letters on a colored badge nearly disappear in gray.
+        # Stretch contrast before OCR. Never infer the outcome from color.
+        half=round(.47*h)
+        strip=g[round(.48*h):round(.73*h),max(0,w//2-half):w//2+half]
+        attempts=0
+        for level in (38,65,100):
+            mask=cv.threshold(strip,level,255,cv.THRESH_BINARY)[1]
+            contours=cv.findContours(mask,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE)[0]
+            for contour in sorted(contours,key=cv.contourArea,reverse=True)[:6]:
+                x,y,bw,bh=cv.boundingRect(contour)
+                if not (.024*h<bh<.095*h and 2<bw/bh<9 and cv.contourArea(contour)>.65*bw*bh):continue
+                if attempts>=3:return lines
+                attempts+=1
+                patch=strip[y:y+bh,x:x+bw]
+                white=cv.threshold(patch,0,255,cv.THRESH_BINARY|cv.THRESH_OTSU)[1]
+                for left in (0,round(.19*bw)):
+                    lines+=ocr(api,255-white[:,left:],min(3,86/bh))
+                    if raid_result.classify(lines):return lines
+    return lines
+
 def ocr(api,img,scale=1):
     if scale!=1:img=cv.resize(img,None,fx=scale,fy=scale,interpolation=cv.INTER_LINEAR)
     img=cv.convertScaleAbs(img,alpha=1.55,beta=-55)
@@ -160,6 +218,10 @@ def ocr(api,img,scale=1):
     api.SetImageBytes(img.tobytes(),w,h,1,w)
     api.SetSourceResolution(150)
     return [s.strip() for s in api.GetUTF8Text().splitlines() if s.strip()]
+quest_lookup={**lookup,'kinda cowboy hat':'Kinda Cowboy hat','kinda cowboy hats':'Kinda Cowboy hat',
+              'cowboy hat':'Kinda Cowboy hat','cowboy hats':'Kinda Cowboy hat','ushanka':'Ushanka','ushanka hats':'Ushanka'}
+quest_names=re.compile(r'(?<!\w)('+'|'.join(map(re.escape,sorted(quest_lookup,key=len,reverse=True)))+r')(?!\w)',re.I)
+
 def task_line(api,img):
     if img.size==0:return ''
     light=img.mean()>120
@@ -184,7 +246,10 @@ def analyze(api,gray,header,collect=None,*,raid=False):
         middle=area[:,round(.326*width):cut]
         other=area[:,cut:]
         if not raid and 'STASH' in right and 'SEARCH' in right:other=area[round(h*.028):,round(width*.658):round(width*.989)]
-        result=parse(ocr(api,middle,scale),'Inventar')
+        middle_lines=ocr(api,middle,scale)
+        result=parse(middle_lines,'Inventar')
+        if not raid and 'STASH' in right:
+            result['gear']=raid_menu.worn_slots(gray,lambda tile:ocr(api,tile,max(2,3400/h)))
         if raid:
             result['zone']='Raid · Inventar'
             if re.search(r'\b(LOOT|BODY|SEARCH)\b',right):
@@ -246,12 +311,25 @@ def run():
     register=sync.Register(data)
     wheel=relay_scroll.Wheel(data,read(BOOK,{}).get('relayRun','')) if relay_scroll else None
     last=0
+    import raid_result
+    results=raid_result.Detector()
+    deadline=raid_result.Deadline()
+    exit_maps=read(WEB/'maps'/'index.json',[])
+    exit_at=0
+    data['raidExits']=[]
+    data.pop('preparation',None)
     phase=RaidState()
     bound=None
     def allowed(armed):
         return (bound and game()==bound and phase.active and phase.key==armed[0]
                 and raid_trail.mode(read(BOOK,{}))==armed[1])
     trail=raid_trail.Recorder(BOOK.parent/'raid-trail',cv,allowed)
+    data['activityLog']=data.get('activityLog',[])[:12]
+    seen_events={}
+    def record(kind,label,value):
+        if seen_events.get(kind)==value:return
+        seen_events[kind]=value
+        data['activityLog']=[dict(at=time.time(),text=label)]+data['activityLog'][:11]
     def status(label,force=False):
         nonlocal last
         if not force and time.time()-last<5 and label==data.get('state'):return
@@ -269,17 +347,26 @@ def run():
     lastClock=0
     q=queue.Queue(maxsize=2); ctrl=None; bound=None
     quests=task_sync.TaskSync(data)
+    walk=task_walk.Walk(data,relay_scroll,read,BOOK)
+    saved_roster=read(task_walk.FILE,{}).get('taskRoster',{})
+    if saved_roster.get('at'):data.setdefault('walk',{})['at']=saved_roster['at']
     task_api=None
-    data['taskReader']=1
+    visible_api=None;visible_at=0;prior_visible=[]
+    data['taskReader']=2
     data['passiveTaskReader']=True
+    hideout=hideout_sync.Reader(read(WEB/'hideout.json',{}))
+    data['hideoutReader']=bool(hideout.catalog.get('stations'))
+    data['passiveHideout']=True
     pace=ScanPace()
     raid=False
+    completions=task_walk.CompletionFeed(LOGS)
     lastCheck=frames=0
     data['adaptive']=True
     import urllib.request
     local=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     misses=0
-    while True:
+    import relay_addon
+    while not relay_addon.stopping():
         if time.monotonic()-lastCheck>4:
             lastCheck=time.monotonic()
             try:
@@ -295,6 +382,27 @@ def run():
             if register.configure(prefs,int(time.time())):
                 pace=ScanPace();status('Bereit',True)
             hwnd=None if paused else game()
+            if paused:completions.start=time.time()
+            elif hwnd and not walk.active and not phase.active:
+                events=completions.poll(time.time())
+                if events:
+                    result=task_walk.close_tasks(read(task_walk.FILE,{}),events,time.time())
+                    if result:
+                        tmp=task_walk.FILE.with_suffix('.partial')
+                        tmp.write_text(json.dumps(result,ensure_ascii=False),'utf8')
+                        tmp.replace(task_walk.FILE)
+                        data.setdefault('walk',{})['at']=result['taskRoster']['at']
+                        for title in events:
+                            if title in result['taskRoster']['completed']:
+                                record('finished:'+title,'Abgeschlossen · '+title,events[title])
+                        data['questFinish']=dict(kind='quest',at=time.time())
+                        status('Aktiv · Questabschluss',True)
+            prior_walk=data.get('walk')
+            walk.check(prefs,hwnd)
+            if (walk.active or (wheel and wheel.running)) and not relay_scroll.lab():
+                if walk.active:walk.stop('Relay ausgeschaltet oder gesperrt')
+                if wheel and wheel.running:wheel.stop('Relay ausgeschaltet oder gesperrt')
+            if prior_walk!=data.get('walk'):status('Relay · Aufgaben',True)
             if not hwnd or hwnd!=bound or not ctrl:trail.configure({},None)
             if wheel:
                 prior=data.get('wheel')
@@ -306,6 +414,7 @@ def run():
                 if not old.is_finished():old.stop()
                 q=queue.Queue(maxsize=2);pace=ScanPace();api.Clear()
             if not hwnd:
+                hideout.reset()
                 status('Pausiert' if paused else 'Wartet auf Tarkov');time.sleep(.6);continue
             if not ctrl:
                 phase.discover=phase.check=0
@@ -323,13 +432,109 @@ def run():
                     digits=''.join(ocr(clock,piece,2)).replace(':','')
                     if re.fullmatch(r'0[0-1]\d[0-5]\d',digits):
                         data['timer']={'at':int(time.time()),'seconds':int(digits[1:3])*60+int(digits[-2:])}
+                        if raid and int(digits[-2:])<60:deadline.observe(time.monotonic(),data['timer']['seconds'])
             tick=time.monotonic()
+            oldkey=phase.key
             if phase.poll(tick)!=raid:
                 raid=phase.active
+                if raid:
+                    deadline=raid_result.Deadline()
+                    data.pop('raidResult',None)
+                    data.pop('resultCheck',None)
+                elif phase.key is None and oldkey is not None:deadline.ended(tick)
                 pace=ScanPace()
+            if raid!=data.get('inRaid'):seen_events.pop('loot',None);seen_events.pop('inventory',None)
+            if raid!=data.get('inRaid') or data.get('exitSession')!=phase.key:
+                data.update(raidExits=[],exitSession=phase.key)
+                data.pop('preparation',None)
+                data.pop('inventory',None)
+                exit_at=0
             data['inRaid']=raid
+            if raid and tick>=exit_at:
+                exit_at=tick+1.6
+                h,w=g.shape
+                block=g[:round(.51*h),max(0,(w+min(w,round(h*16/9)))//2-round(.60*h)):]
+                # Only read the list when the extraction HUD contains its indicator.
+                probe=ocr(api,block[:round(.18*h)],min(1.25,1300/h))
+                if re.search(r'exfil|extract|ausgang|ausg.ng|extraktion',' '.join(probe),re.I):
+                    exits=raid_menu.exit_names(probe+ocr(api,block,min(1.25,1300/h)),exit_maps)
+                    if exits and game()==bound and phase.active and exits!=data.get('raidExits'):
+                        data['raidExits']=exits
+                        status('Aktiv · Ausgänge',True)
+            outcome=results.poll(raid,tick,lambda:result_lines(api,g,wide=not raid or results.last is not None))
+            if results.title_seen and not results.done:
+                data['resultCheck']=dict(at=results.title_seen,kind=results.last or 'unreadable')
+            if deadline.due(tick,raid or results.evidence or results.done or phase.key is not None):
+                data['timeoutCue']=dict(kind='mia',at=time.time(),estimated=True)
+                record('clockEnd','Raidende · Zeit vermutlich abgelaufen',data['timeoutCue']['at'])
+                status('Aktiv · Raidende',True)
+            if outcome:
+                data.pop('resultCheck',None)
+                data['raidResult']=dict(kind=outcome,at=time.time())
+                record('raidEnd','Raidende · '+raid_result.LABELS[outcome],data['raidResult']['at'])
+                status('Aktiv · Raidende',True)
             trail.configure(prefs,phase.key if raid else None)
             if raid and wheel and wheel.running:wheel.stop('Raid erkannt')
+            if walk.active:
+                try:
+                    if raid or register.active or not task_id:walk.stop('Aufgabenlauf unterbrochen')
+                    else:
+                        if task_api is None:
+                            task_api=engine()
+                            task_api.SetPageSegMode(tess.PSM.SINGLE_LINE)
+                        walk.step(hwnd,g,cv,lambda tile:task_line(task_api,tile))
+                except Exception as exc:walk.stop('Abbruch · '+type(exc).__name__)
+                while not q.empty():
+                    try:q.get_nowait()
+                    except queue.Empty:break
+                status('Relay · Aufgaben',True)
+                continue
+            busy=bool(task_id or register.active or (wheel and wheel.running))
+            if data['hideoutReader'] and hideout_sync.automatic(prefs,raid,busy) and not task_sync.trader_panel(g):
+                result=hideout.observe(g,tick,lambda tile:ocr(api,tile,1.15),cv)
+                if result and game()==bound and not phase.poll(time.monotonic()):
+                    current=read(BOOK,{})
+                    if hideout_sync.automatic(current,False,busy):
+                        key,level=result
+                        rows=data.setdefault('hideoutLevels',{})
+                        old=rows.get(key,{})
+                        changed=old.get('level')!=level or not old.get('auto')
+                        if changed:
+                            rows[key]=dict(level=level,at=int(time.time()*1000),auto=True)
+                            record('station:'+key,'Ausbau · '+str(key)+' · Stufe '+str(level),level)
+                        status('Aktiv · Hideout',changed)
+                        continue
+            else:hideout.reset()
+            if not (raid or busy or prefs.get('syncRequest')) and tick>=visible_at:
+                visible_at=tick+1.25
+                h,w=g.shape
+                center=w//2
+                if g[round(h*19/1440):round(h*49/1440),center+round(h*180/1440):center+round(h*375/1440)].mean()>145:
+                    if visible_api is None:
+                        visible_api=engine()
+                        visible_api.SetPageSegMode(tess.PSM.SINGLE_LINE)
+                    old=read(task_walk.FILE,{})
+                    rows=task_walk.visible_tasks(g,cv,lambda tile:task_line(visible_api,tile),old.get('taskRoster',{}).get('rows',[]))
+                    now=time.time()
+                    result=task_walk.merge_visible(old,rows,prior_visible,now)
+                    prior_visible=rows
+                    if rows and game()==bound and not phase.poll(time.monotonic()):
+                        current=read(BOOK,{})
+                        if current.get('sightPaused') or current.get('taskRequest')!=prefs.get('taskRequest'):continue
+                        if result:
+                            tmp=task_walk.FILE.with_suffix('.partial')
+                            tmp.write_text(json.dumps(result,ensure_ascii=False),'utf8')
+                            tmp.replace(task_walk.FILE)
+                            data.setdefault('walk',{})['at']=now
+                            closed=result['taskRoster']['completed'].keys()-old.get('taskRoster',{}).get('completed',{}).keys()
+                            if closed:
+                                data['questFinish']=dict(kind='quest',at=now)
+                                for title in closed:record('finished:'+title,'Abgeschlossen · '+title,now)
+                            record('overview','Aufgabenübersicht aktualisiert · '+str(len(rows))+' sichtbar',now)
+                        data.update(screen='Aufgaben',scan=int(now))
+                        status('Aktiv · Aufgaben automatisch',bool(result))
+                        continue
+                else:prior_visible=[]
             manual=bool(task_id and not raid and not register.active)
             passive=not task_id and task_sync.passive_page(g,prefs,raid,register.active or (wheel and wheel.running))
             if manual or passive:
@@ -338,10 +543,22 @@ def run():
                         task_api=engine()
                         task_api.SetPageSegMode(tess.PSM.SINGLE_LINE)
                     stage,rows=task_sync.read_page(g,lambda tile:task_line(task_api,tile),
-                        lambda tile:ocr(api,tile,1.6),names,lookup)
+                        lambda tile:ocr(api,tile,1.6),quest_names,quest_lookup)
                     fresh=read(BOOK,{})
                     now=int(time.time())
                     if game()!=bound or fresh.get('sightPaused') or fresh.get('syncRequest') or task_sync.request(fresh,now)!=task_id or phase.poll(time.monotonic()):continue
+                    if rows:
+                        result=task_sync.update_counters(read(task_walk.FILE,{}),rows,time.time())
+                        if result:
+                            tmp=task_walk.FILE.with_suffix('.partial')
+                            tmp.write_text(json.dumps(result,ensure_ascii=False),'utf8')
+                            tmp.replace(task_walk.FILE)
+                            data.setdefault('walk',{})['at']=result['taskRoster']['at']
+                    data['traderCheck']=dict(at=now,count=len(rows),stage=stage,
+                        quest=rows[0]['quest'] if rows else '')
+                    if rows:
+                        record('quest',rows[0]['quest']+' · '+str(len(rows))+' Zähler gelesen',
+                               [(r['quest'],r['name'],r['action'],r['have'],r['goal']) for r in rows])
                     quests.accept(stage,rows,now)
                     if manual or rows:
                         data.update(screen='Aufgaben',scan=now)
@@ -383,7 +600,14 @@ def run():
                     pace.last_full=time.monotonic()
             samples.clear()
             data.update(screen=found['mode'],scan=now)
-            if found['items'] or found.get('other'):data['inventory']={'at':now,**found}
+            if found.get('zone')=='Mitte' and found.get('side')=='Lager' and not raid:
+                data['inventory']={'at':now,**found}
+                data['updated']=now
+                data['state']='Aktiv · Inventar'
+                data['preparation']=dict(at=now,checks=raid_menu.prep(data,now))
+            if found['items'] or found.get('other'):
+                data['inventory']={'at':now,**found}
+                for entry in sighting_rows(found,raid):record(*entry)
             if found['tasks']:
                 rows=[dict(x,at=now) for x in found['tasks']]
                 keys={(x['name'],x['action']) for x in rows}
@@ -392,6 +616,8 @@ def run():
         except Exception as exc:
             if wheel and wheel.running:wheel.stop('Lesefehler · angehalten')
             status('Fehler · '+type(exc).__name__,True);time.sleep(2)
+    if walk.active:walk.stop('Companion beendet')
+    if wheel and wheel.running:wheel.stop('Companion beendet')
     if ctrl and not ctrl.is_finished():ctrl.stop()
     status('Aus',True)
 if __name__=='__main__':run()

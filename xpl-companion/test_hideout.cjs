@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const ctx={dt:t=>String(t)};
+vm.runInNewContext(fs.readFileSync(__dirname+'/dist/hideout.js','utf8'),ctx);
+const {hideoutSummary:summary,hideoutOn}=ctx;
+const catalog={goods:{a:{code:'Bolts',en:'Bolts',de:'Bolzen'},b:{code:'RUB'}},
+ stations:[{key:'one',de:'A',levels:[{needs:[['a',2,true],['b',100,false]]}]},
+           {key:'two',de:'B',levels:[{needs:[]},{needs:[['a',3,false]]}]}]};
+const b={hideoutLevels:{one:{level:0,at:20},two:{level:1,at:20}}};
+const data={stockSync:{manual:{areas:{Lager:{at:10}}}}};
+const stock=[{name:'Bolts',qty:5,side:'Lager'}];
+const result=()=>summary(catalog,b,data,stock);
+assert.equal(summary(catalog,{},data,stock).items.length,0);
+assert.equal(result().items[0].need,5);
+assert.equal(result().money.RUB,100);
+assert.equal(result().items[0].left,5);
+stock[0].verified=true;
+assert.equal(result().items[0].left,2);
+b.junkReserve={Bolts:{qty:5,date:'10000',slots:Array(5).fill('Lager').join(','),fir:2}};
+assert.equal(result().items[0].left,0);
+b.junkReserve.Bolts.date='old';
+assert.equal(result().items[0].left,2);
+data.hideoutLevels={one:{level:1,run:'15',at:25}};
+assert.equal(result().items[0].need,5);
+data.hideoutLevels.one.run='30';
+assert.equal(result().items[0].need,3);
+b.hideoutLevels.two={level:null,at:40};
+assert.equal(result().items.length,0);
+assert.equal(hideoutOn({hideoutRequest:'1796707130000'},1796707131000),true);
+assert.equal(hideoutOn({hideoutRequest:'1796707130000'},1796708930000),false);
+console.log('Hideout material tests OK');

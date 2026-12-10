@@ -28,6 +28,37 @@ def objective(text,names,lookup):
     handing=action[0].lower() in ('hand over','handover','turn in','submit','deliver','bring')
     return dict(name=name,action='Abgabe' if handing else 'Fund',have=have,goal=goal,fir=bool(FIR.search(text)))
 
+def paired_handover(text,previous):
+    if not previous or previous['action']!='Fund':return
+    match=re.search(r'\bhand\s*over the items?\s*[:.]*\s*(\d{1,3})\s*/\s*(\d{1,3})(?![\d/])',text,re.I)
+    if not match or len(FRACTION.findall(text))!=1:return
+    have,goal=map(int,match.groups())
+    if goal==previous['goal'] and have<=previous['have']:
+        return dict(previous,action='Abgabe',have=have)
+
+def update_counters(old,rows,now,source='Händleransicht'):
+    # An overview percentage cannot replace per-item evidence.
+    roster=old.get('taskRoster',{})
+    facts=[dict(f) for f in old.get('taskFacts',[])]
+    changed=False
+    for r in rows:
+        matches=[q for q in roster.get('rows',[]) if q.get('type')!='Operational'
+                 and q.get('trader')==r['trader'] and q['quest'].casefold()==r['quest'].casefold()]
+        if len(matches)!=1 or 'ttl' in r or r['quest'].casefold()=='find and transfer':continue
+        for f in facts:
+            if not f.get('snapshot') or f.get('until') or f.get('at')!=roster.get('at'):continue
+            if (f.get('trader'),f['quest'].casefold(),f.get('name'),f.get('goal'))!=(r['trader'],r['quest'].casefold(),r['name'],r['goal']):continue
+            if f.get('action')!=r['action'] and not (r['action']=='Abgabe' and f.get('action')=='Fund' and f.get('fir')):continue
+            if f['have']<r['have']<=r['goal'] and now>f.get('observedAt',0):
+                f.update(have=r['have'],observedAt=now,source=source)
+                changed=True
+    if not changed:return None
+    for f in facts:
+        if f.get('snapshot') and f.get('at')==roster['at']:
+            f.setdefault('observedAt',f['at'])
+            f['at']=now
+    return dict(old,taskFacts=facts,taskRoster=dict(roster,at=now,fullAt=roster.get('fullAt',roster['at'])))
+
 def merge(rows,entry):
     # A second sighting updates a counter, never adds it to the previous one.
     def key(r):return (r['trader'],r['quest'].casefold(),r['name'],r['action'])
@@ -74,17 +105,22 @@ def read_page(gray,line,rows,names,lookup):
         if not bands or y-bands[-1][1]>max(3,round(height*.009)):bands.append([y,y])
         else:bands[-1][1]=y
     out=[]
+    previous=None
     for top,bottom in bands[:18]:
         if not .015*height<bottom-top<.074*height:continue
         pad=max(4,round(height*.016))
         band=body[max(0,top-pad):bottom+pad+1]
         text=line(band)
         if re.search(r'\brewards?\b',text,re.I):break
+        prior=previous if previous and .085*height<top-last_top<.16*height else None
+        previous=None
         if not VERB.search(text):continue
-        result=objective(text,names,lookup)
+        result=objective(text,names,lookup) or paired_handover(text,prior)
         if not result:
-            parts=rows(band)
-            result=objective(' '.join(parts),names,lookup)
+            extra=' '.join(rows(band))
+            result=objective(extra,names,lookup) or paired_handover(extra,prior)
+        if result and result['action']=='Fund':
+            previous,last_top=result,top
         if result:out.append(dict(result,trader=trader,quest=title))
     if not out:return 'Aufgabenziele',[]
     if title=='Find and transfer':
@@ -129,10 +165,11 @@ class TaskSync:
         # Ignore trader clocks, animated portraits and reward icons.
         stamp=cv.resize(gray[int(h*.216):int(h*.84),left+int(width*.30):left+width],(360,168),interpolation=cv.INTER_AREA)
         if self.stamp is not None and (cv.absdiff(stamp,self.stamp)>20).sum()<14:
-            if self.reads>=2:return False
+            if self.reads>=2 and now-self.last_read<5:return False
         else:self.reads=0
         self.stamp=stamp
         self.reads+=1
+        self.last_read=now
         return True
 
     def accept(self,stage,rows,now):

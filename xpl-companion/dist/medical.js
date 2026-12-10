@@ -6,6 +6,13 @@ function makeMedicalStock(T, renderer){
  const models=new Map();
  let seed=762;
  const random=()=>((seed=seed*16807%2147483647)/2147483647);
+ // Reuse a grain layer instead of painting 23,000 flecks for every material.
+ const grain=document.createElement('canvas');grain.width=512;grain.height=320;
+ const noise=grain.getContext('2d');
+ for(let n=0;n<23000;n++){
+  noise.fillStyle=random()<.5?'#fff9de24':'#1a120c28';
+  noise.fillRect(random()*512,random()*320,random()*2+1,1.3);
+ }
  function surface(color,fabric=false,print=null){
   const c=document.createElement('canvas');c.width=512;c.height=320;
   const g=c.getContext('2d');g.fillStyle=color;g.fillRect(0,0,512,320);
@@ -15,10 +22,7 @@ function makeMedicalStock(T, renderer){
    for(let y=0;y<320;y+=4)g.fillRect(0,y,512,1);
    for(let x=0;x<512;x+=3)g.fillRect(x,0,1,320);
   }
-  for(let n=0;n<23000;n++){
-   g.fillStyle=random()<.5?'#fff9de24':'#1a120c28';
-   g.fillRect(random()*512,random()*320,random()*2+1,1.3);
-  }
+  g.drawImage(grain,0,0);
   if(!fabric)for(let n=0;n<95;n++){
    g.fillStyle='#fff4c561';g.fillRect(random()*512,random()*320,random()*17,.8)
   }
@@ -44,7 +48,8 @@ function makeMedicalStock(T, renderer){
  }
  // Project subdivided edges onto a rounded cuboid, keeping planar UVs.
  function block(p,m,x,y,z,w,h,d,r=.004){
-  const geo=new T.BoxGeometry(w,h,d,8,8,6),pos=geo.attributes.position;
+  r=Math.min(r,w*.48,h*.48,d*.48);
+  const geo=new T.BoxGeometry(w,h,d,5,5,4),pos=geo.attributes.position;
   const lim=new T.Vector3(w/2-r,h/2-r,d/2-r),min=lim.clone().negate();
   for(let i=0;i<pos.count;i++){
    const v=new T.Vector3().fromBufferAttribute(pos,i),a=v.clone().clamp(min,lim);
@@ -78,7 +83,11 @@ function makeMedicalStock(T, renderer){
  for(const x of [-.109,.109])block(pouch,web,x,.332,0,.029,.064,.046);
  block(pouch,metal,.21,.328,.085,.027,.073,.014).rotation.z=-.42;
  patch(pouch,stamp('CMS','03  /  COMPACT','#393b2e','#efe1bc',true),0,.17,.177,.257,.16);
+ for(let n=0;n<12;n++)for(const side of [-1,1])block(pouch,metal,side*.238,.045+n*.023,.086,.009,.009,.008,.002);
+ for(const side of [-1,1])block(pouch,web,side*.148,.169,.175,.012,.245,.01,.003);
+ block(pouch,metal,.21,.286,.088,.015,.053,.013,.003).rotation.z=-.42;
  models.set('CMS',pouch);
+ if(typeof makeContainers==='function')makeContainers(T,models,{block,patch,surface,metal,coal,web});
  const roll=new T.Group();
  const wrap=surface('#c9b99a',false,g=>{
   g.fillStyle='#365655';g.fillRect(0,0,512,30);g.fillRect(0,290,512,30);
@@ -97,6 +106,7 @@ function makeMedicalStock(T, renderer){
  if(typeof makeProvisions==='function'){
   for(const [name,model] of makeProvisions(T,{mesh,block,surface}))models.set(name,model)
  }
+ if(typeof makeShelfStock==='function')makeShelfStock(T,models,{block,patch,surface,metal,coal,web,mesh,stamp});
  // Bake once with the room's existing WebGL context. No downloads or animation loop.
  if([...models.keys()].some(name=>!medicalIcons.has(name))){
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-.37,.37,.325,-.325,.01,8);
@@ -111,11 +121,16 @@ function makeMedicalStock(T, renderer){
   try{
    renderer.setClearColor(0,0);renderer.setRenderTarget(target);
    for(const [name,obj] of models){
+    if(medicalIcons.has(name)&&!['CMS','Wasser','Tarker'].includes(name)&&!obj.userData.dimensions)continue;
     const c=document.createElement('canvas');c.width=384;c.height=336;
     const g=c.getContext('2d'),im=g.createImageData(384,336);
     const h=obj.userData.height,y=h?h/2:name==='Bandage'?.2:.17;
     camera.position.set(h?.58:name==='Bandage'?.24:1.24,1.26,3);camera.lookAt(0,y,0);
-    camera.zoom=h?Math.min(1.82,.564/(h+.075)):name==='Bandage'?1.19:1;camera.updateProjectionMatrix();
+    camera.zoom=1;camera.updateMatrixWorld(true);
+    const bounds=new T.Box3().setFromObject(obj).applyMatrix4(camera.matrixWorldInverse);
+    const extent=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+    camera.translateX(center.x);camera.translateY(center.y);
+    camera.zoom=Math.min(3,.665/extent.x,.575/extent.y);camera.updateProjectionMatrix();
     renderer.setRenderTarget(target);scene.add(obj);renderer.render(scene,camera);scene.remove(obj);renderer.setRenderTarget(null);
     renderer.readRenderTargetPixels(target,0,0,384,336,bytes);
     for(let i=0;i<336;i++)im.data.set(bytes.subarray(i*1536,(i+1)*1536),(335-i)*1536);

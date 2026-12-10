@@ -1,12 +1,41 @@
 'use strict';
 function installActivity(){
  const trigger=$('#activity');
+ const meter=document.createElement('button');
+ meter.id='codexMeter';meter.hidden=true;trigger.before(meter);
+ meter.onclick=()=>trigger.click();
+ let latest=null;
+ function renderQuota(){
+  const age=Date.now()/1000-latest?.at;
+  const rows=(latest?.windows||[]).filter(w=>Number.isFinite(w.left)&&(!w.reset||w.reset>Date.now()/1000));
+  const ok=age>=0&&age<660&&rows.length;
+  const label=m=>m===10080?'Woche':m&&m%60===0?(m/60)+' Std.':m?m+' Min.':'Kontingent';
+  const when=t=>new Date(t*1000).toLocaleString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const v=ok?rows.reduce((a,b)=>a.left<b.left?a:b):null;
+  meter.hidden=!latest||!isDev();
+  meter.textContent=ok?'Codex · '+fmt(v.left)+' % frei':'Codex · –';
+  meter.title=ok?label(v.minutes)+(v.reset?' · Reset '+when(v.reset):''):'Kein aktueller Kontingentstand';
+  meter.style.color=ok&&v.left<15?'#ffad6e':'#72e1ce';
+  const box=$('#quotaDetail');
+  if(box){
+   box.hidden=!latest||!isDev();
+   box.innerHTML='<h3>Codex · Verbleibendes Kontingent</h3>'+(ok?rows.map(w=>'<div class="sightLine"><b>'+label(w.minutes)+' · '+fmt(w.left)+' % frei</b><span>'+(w.reset?'Reset '+when(w.reset):'Reset unbekannt')+'</span></div><progress style="width:100%;accent-color:#69e8cb" max="100" value="'+w.left+'"></progress>').join(''):'Kein aktueller Wert verfügbar.')+'<p class="hint">Kontoweit · Stand '+(latest?.at?when(latest.at):'–')+' · Aktualisierung alle fünf Minuten über Codex. Keine Kostenprognose.</p>';
+  }
+ }
+ async function refreshMeter(){
+  try{const r=await fetch('/codex-window.json',{cache:'no-store'});if(r.ok)latest=await r.json()}catch{}
+  renderQuota();setTimeout(refreshMeter,30000)
+ }
+ window.addEventListener('xpl-dev',renderQuota);refreshMeter();
  trigger.onclick=()=>{
   dialog(title('Aktivität & Datenschutz',btn('close','Schließen','data-dismiss'))+
-   '<section><h3>Raid-Bilder · lokal</h3><label>Archiv <select id="raidTrail"><option value="off">Aus</option><option value="raid">Alle 5 Sekunden und bei voller Texterkennung</option><option value="ocr">Nur bei voller Texterkennung</option></select></label>'+
+   '<p class="hint" id="productVersion"></p><section><h3>Raid-Bilder · lokal</h3><label>Archiv <select id="raidTrail"><option value="off">Aus</option><option value="raid">Alle 5 Sekunden und bei voller Texterkennung</option><option value="ocr">Nur bei voller Texterkennung</option></select></label>'+
    '<p class="hint">Nur im erkannten Raid mit Tarkov im Vordergrund. Pro Runde ein Ordner unter data/raid-trail. Bei 1 GB weichen die ältesten automatischen Bilder. Eine Pause stoppt neue Aufnahmen.</p><div id="trailState" role="status"></div></section>'+
    '<div id="activityBody">Lokale Daten werden geprüft …</div><p class="hint">XPL Tarkov Companion · Eigener Code unter GPL v3</p>');
+  $('#productVersion').textContent='XPL Tarkov Companion · '+(document.body.dataset.productVersion?.replace('-alpha',' Alpha') || 'Version nach Neustart verfügbar');
   const target=$('#activityBody'),dlg=$('#dialog');
+  dlg.querySelector('section').insertAdjacentHTML('beforebegin','<section id="quotaDetail"></section>');renderQuota();
+  installDevOptions(dlg);
   const select=$('#raidTrail');
   select.value=['raid','ocr'].includes(book.raidTrail)?book.raidTrail:'off';
   select.onchange=async()=>{

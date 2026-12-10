@@ -4,6 +4,44 @@ import sight as s
 import task_sync as t
 
 class TaskTests(unittest.TestCase):
+    def test_cowboy_turnin(self):
+        r=t.objective('Hand over Kinda Cowboy hats 1/2',s.quest_names,s.quest_lookup)
+        self.assertEqual(r['name'],'Kinda Cowboy hat')
+        r.update(quest='Dressed to Kill',trader='Ragman')
+        old=dict(taskRoster=dict(at=20,rows=[dict(r,type='Side')]),taskFacts=[
+            dict(r,action=a,have=0,at=20,snapshot=True,fir=True) for a in ('Fund','Abgabe')])
+        new=t.update_counters(old,[r],25)
+        self.assertEqual([f['have'] for f in new['taskFacts']],[1,1])
+        self.assertEqual(old['taskFacts'][0]['have'],0)
+        self.assertIsNone(t.update_counters(new,[dict(r,have=0)],30))
+        self.assertIsNone(t.update_counters(old,[dict(r,goal=3)],30))
+        self.assertIsNone(t.update_counters(old,[dict(r,trader='Fence')],30))
+
+    def test_paired_rows(self):
+        prev=dict(action='Fund',name='Kinda Cowboy hat',have=1,goal=2,fir=True)
+        self.assertEqual(t.paired_handover('Hand over the items 1/2',prev),dict(prev,action='Abgabe'))
+        for label in ('Hand over the items 2/2','Hand over the items 1/3','Hand over the items 1/2 0/1','Hand over the items Sugar 1/2'):
+            self.assertIsNone(t.paired_handover(label,prev))
+        self.assertIsNone(t.paired_handover('Hand over the items 1/2',None))
+        sync=t.TaskSync({})
+        g=s.np.zeros((1440,3440),s.np.uint8)
+        self.assertEqual([sync.due(g,x,s.cv) for x in (0,1,2,6)],[True,True,False,True])
+
+    def test_ragman_two_pairs(self):
+        g=s.np.zeros((1440,3440),s.np.uint8);g[222:295,1451:1611]=205
+        def label(text,x,y):
+         s.cv.putText(g,text,(x,y),s.cv.FONT_HERSHEY_SIMPLEX,.72,218,2,s.cv.LINE_AA)
+        label('active!',2832,357);label('Dressed to Kill',1267,359)
+        for i,(text,x,end,count) in enumerate([('Find the item in raid: Kinda Cowboy hat',1728,2477,'1/2'),('Hand over the items',1840,2363,'1/2'),('Find the item in raid: any Ushanka hat',1702,2436,'2/2'),('Hand over the items',1809,2332,'2/2')]):
+         y=858+75*i
+         g[y-40:y+25,1216:2963]=44
+         label(text,x,y);label(count,end,y)
+         s.cv.rectangle(g,(end-260,y-18),(end-16,y),83,-1)
+        api=s.engine();api.SetPageSegMode(s.tess.PSM.SINGLE_LINE);fallback=s.engine()
+        stage,rows=t.read_page(g,lambda tile:s.task_line(api,tile),lambda a:s.ocr(fallback,a,1.6),s.quest_names,s.quest_lookup)
+        self.assertEqual(stage,'Erfasst')
+        self.assertEqual([(x['name'],x['action'],x['have'],x['goal']) for x in rows],[(item,act,n,2) for item,n in [('Kinda Cowboy hat',1),('Ushanka',2)] for act in ('Fund','Abgabe')])
+
     def test_passive_jaeger(self):
         g=s.np.zeros((1440,3440),s.np.uint8)
         self.assertFalse(t.passive_page(g,{},False,False))

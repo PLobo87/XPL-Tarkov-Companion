@@ -5,6 +5,18 @@
 .questLine strong{font-size:.93rem;white-space:nowrap;padding:.45rem .7rem;border-radius:.45rem;background:#153734}
 .questCard .sectionHead{flex-wrap:wrap;gap:.5rem}
 .syncMission [hidden],.syncLower [hidden],#raidTaskHint[hidden]{display:none}
+.hideoutBox{border-left:3px solid #599f98;margin-bottom:.85rem}
+.hideoutBox .missionTop{padding:0;gap:1rem;flex-wrap:wrap}
+.hideoutBox details{border-top:1px solid var(--edge);margin-top:.65rem;padding-top:.45rem}
+.hideoutBox summary{cursor:pointer;color:#dbebe9;font-weight:600;font-size:.92rem}
+.hideoutBox .hint{font-size:.8rem;margin:.25rem 0}
+.hideoutBox.isReading #hoStatus,.hoMoney{color:var(--mint)}
+.hideoutBox .hoSource{font-size:.72rem;margin-top:.7rem}
+.hideoutBox .hoOpen{color:#ffd2a2;background:#412e20}
+#hoGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.6rem;margin-top:.8rem}
+#hoGrid label{display:grid;background:#0b141a;padding:.7rem;border-radius:.5rem;border:1px solid var(--edge)}
+#hoGrid small{color:var(--dim);margin-bottom:.4rem}
+#hoGrid select{font-size:.86rem;padding:.48rem}
 .syncMission{background:linear-gradient(112deg,#15232a,#111b23 64%);border:1px solid #314750;border-radius:.9rem;overflow:hidden}
 .missionTop,.missionHeading,.questTitle,.questSource,.questClock,.firMark,.questEmpty,.syncLower h2{display:flex;align-items:center}
 .missionTop,.questTitle,.questSource{flex-wrap:wrap}
@@ -126,3 +138,6 @@
 #resError{color:#ffbe81}
 #sightChip{color:var(--mint);font-variant-numeric:tabular-nums}#sightChip.urgent{color:#ffba68;border-color:currentColor}.sightLine{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;border-bottom:1px solid #30404a}.sightLine span,.sightLine strong{color:var(--mint)}#sightBody h3{margin-top:1.4rem}
 #stockNow,.nowToolbar{display:flex;align-items:center;gap:1.1rem;flex-wrap:wrap;margin-bottom:1rem}#stockNow{background:#14232b;padding:.85rem 1rem;border-radius:.75rem;color:var(--dim);font-size:.9rem}#stockNow strong{color:var(--mint);font-size:1.1rem}#stockNow div:last-child{margin-left:auto}#nowGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:.9rem;align-items:start}#nowGrid .card{margin:0;padding:.95rem}#nowGrid .sectionHead{margin-bottom:.35rem}.nowItem{display:grid;grid-template-columns:1fr auto 3.3rem;gap:.3rem;background:transparent;border:0;border-bottom:1px solid var(--edge);border-radius:.2rem;padding:.42rem .34rem;width:100%;text-align:left;font-size:.89rem}.nowItem b{text-align:right;color:var(--orange)}.nowItem .confirmed{color:var(--mint)}.nowItem small{color:var(--dim);font-weight:400}#nowTabs .tabs{flex-wrap:wrap}#resBar[hidden]{display:none}
+.questCard .sectionHead h2,.questCard .questTitle h3{color:#f4c268}
+.hideoutBox .sectionHead h2,#hideoutNeeds b{color:#6de7c9}
+#hoToggle[aria-checked=false]{background:#22303a;color:#c5d0d5;border-color:#485861}

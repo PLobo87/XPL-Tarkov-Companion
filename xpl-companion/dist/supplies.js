@@ -19,8 +19,8 @@ function appendSupplyLink(m,p){
  const link=document.createElement('button');link.textContent='Fundorte ab hier';link.onclick=()=>go('supplies',p.name);$('#focus .focuscard').append(link)
 }
 function suppliesPage(place){
- const taskCard='<section class="card questCard">'+title('Für deine Aufgaben','<button data-go="sync">Zum Abgleich</button>')+'<div id="questNeeds" role="status"></div><p class="hint">FiR bedeutet „im Raid gefunden“. Die Liste trennt Abgaben, Vorrat und Funde. Beute zählt erst nach einem erfolgreichen Raid zum Vorrat.</p></section>';
- if(!maps.length){show(head('Lokale Installation','Fundliste')+taskCard+'<p>Die Fundortsuche benötigt Kartendaten.</p>');updateTaskView(window.questSnapshot||{},Date.now()/1000);return}
+ const taskCard='<section class="card questCard">'+title('Quest-Items','<button data-go="sync">Zum Abgleich</button>')+'<div id="questNeeds" role="status"></div><p class="hint">FiR bedeutet „im Raid gefunden“. Die Liste trennt Abgaben, Vorrat und Funde. Beute zählt erst nach einem erfolgreichen Raid zum Vorrat.</p></section><section class="card hideoutBox">'+title('Hideout-Ausbau','<button data-go="sync">Ausbaustufen</button>')+'<div id="hideoutNeeds"></div></section>';
+ if(!maps.length){show(head('Lokale Installation','Benötigte Items')+taskCard+'<p>Die Fundortsuche benötigt Kartendaten.</p>');updateTaskView(window.questSnapshot||{},Date.now()/1000);return}
  const m=maps.find(a=>a.id===book.map)||maps[0];
  const ref=m.markers.find(p=>p.name===(place||book.supplyRef?.[m.id]))||m.markers.find(p=>p.type==='poi')||m.markers[0];
  const draw=()=>suppliesPage(ref.name);
@@ -32,8 +32,8 @@ function suppliesPage(place){
  <form class="flex spaced"><label>Ziel <input type="number" min="1" max="999" required value="${w?.goal||item.goal}" aria-label="Zielmenge ${item.label}"></label><button class="primary">${w?'Ändern':'Aufnehmen'}</button>${w?btn('close','Von der Liste nehmen','type="button" data-remove'):''}</form>
  <p class="hint">${item.types.map(t=>binNames[t]).join(' · ')} · ${urlLink('https://escapefromtarkov.fandom.com/wiki/'+item.wiki,'Wiki')}</p></section>`
  }).join('');
- show(head('Escape from Tarkov','Fundliste',`<button data-go="map">${ico('map')} ${esc(m.name)}</button>`)+
- `<div class="cols"><div>${taskCard}${cards}</div><div><section class="card">${title('Fundorte auf '+esc(m.name))}
+ show(head('Escape from Tarkov','Benötigte Items',`<button data-go="map">${ico('map')} ${esc(m.name)}</button>`)+
+ `<div class="cols"><div>${taskCard}<details class="card"><summary>Eigene Suchziele · manuell</summary>${cards}</details></div><div><section class="card">${title('Fundorte auf '+esc(m.name))}
  <label class="formlabel">Ausgangspunkt auf der Karte<select id="sref">${m.markers.slice().sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option ${p===ref?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
  <div id="suggest">${needed().map(id=>{const matches=nearby(m,ref,id);return `<div class="todo"><div><b>${supplies[id].label}</b><div class="sub">${matches.map(x=>binNames[x.type]).join(' · ')||'Keine Daten'}</div></div>${matches.length?`<button data-find="${id}">Anzeigen</button>`:''}</div>`}).join('')||'<p>Füge links eine Zielmenge hinzu, um passende Behälter zu sehen.</p>'}</div>
  <p class="hint">Die drei nächsten möglichen Behälter ab deiner Auswahl, nach Luftlinie. Die Karte kennt deinen Standort und den tatsächlichen Inhalt nicht. ${urlLink('https://tarkov.dev/maps/','tarkov.dev')}</p></section>

@@ -34,9 +34,17 @@ const $screen=$('#screen'),urlLink=(u,label)=>`<a href="${esc(u)}" rel="noreferr
 let db,book,maps,page,game,resize,teardown,saveChain=Promise.resolve(),lastCmd='',notice,uiSeq=0;
 icons.sync=icons.refresh;icons.diary=icons.pen;icons.supplies=icons.search;icons.loot=icons.plus;
 icons.lager='M3 4h18v5H3zM5 9v11h14V9M10 13h4';
-const menus={tarkov:[['map','Karte'],['plan','Planer'],['supplies','Fundliste'],['lager','Lager'],['sync','Sync'],['time','Ladezeiten'],['diary','Logbuch']]};
+const menus={tarkov:[['map','Karte'],['plan','Aufgaben'],['supplies','Bedarf'],['lager','Lager'],['sync','Sync'],['time','Ladezeiten'],['diary','Logbuch']]};
+const windowToken=crypto.randomUUID();
+let leaving=false;
+window.addEventListener('pagehide',()=>{
+ if(leaving)return;
+ leaving=true;
+ fetch('/api/window/close',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-xPL':'local','X-Window':windowToken},body:'{}'}).catch(()=>{});
+});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 async function api(path,body){
- const r=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-xPL':'local'},body:JSON.stringify(body)});
+ const r=await fetch('/api/'+path,body===undefined?{headers:{'X-Window':windowToken}}:{method:'POST',headers:{'Content-Type':'application/json','X-xPL':'local','X-Profile':db?.mode||''},body:JSON.stringify(body)});
  const v=await r.json();if(!r.ok)throw Error(v.error||'Lokaler Dienst nicht erreichbar');return v;
 }
 function toast(msg){$('#toast').textContent=msg;$('#toast').hidden=false;clearTimeout(notice);notice=setTimeout(()=>$('#toast').hidden=true,3700)}
@@ -50,29 +58,79 @@ function help(){
  <div class="flex"><button id="export">Notizen exportieren</button>${urlLink('/maps/credits.html','Kartenquellen')}</div>`);
  $('#export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(book,null,2)],{type:'application/json'}));a.download='xPL-Notizen.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
 }
-function go(dest,marker='',estimateUntil=0){
+function go(dest,marker='',estimateUntil=0,plan=null){
+ if(dest==='profiles')return openProfiles();
+ if(dest==='tasks')dest='plan';
  if(dest==='help')return help();
  if(dest==='tarkov')dest='map';if(dest==='raids')dest='time';
  if(maps.some(x=>x.id===dest)){book.map=dest;dest='map'}
  if(!Object.values(menus).flat().some(m=>m[0]===dest))dest='map';
- game='tarkov';page=dest;book.page=page;
+ const preview=dest==='lager'&&isDev()&&!!window.demoNext;
+ game='tarkov';page=dest;if(!preview)book.page=page;
  teardown?.();teardown=null;resize=null;uiSeq++;
 
- $('#games').innerHTML=[['tarkov','Escape from Tarkov']].map(([g,l])=>`<button class="${game===g?'on':''}" data-go="${g}">${ico(g)}${l}</button>`).join('');
+ $('#games').innerHTML='<button class="on" data-go="profiles" title="Spielprofil wechseln">'+modeNames[db.mode]+' ▾</button><small id="raidIdentity" aria-live="polite"></small>';
  $('#nav').innerHTML=[...menus[game],['help','Hilfe']].map(([p,l])=>`<button data-go="${p}" class="${page===p?'on':''}">${ico(p)}${l}</button>`).join('');
  $screen.className=page==='map'?'mapLayout':'';$screen.scrollTop=0;
  document.title='XPL Tarkov Companion · '+(page==='map'?(maps.find(x=>x.id===book.map)?.name||'Karte'):menus[game].find(x=>x[0]===page)[1]);
  if(page==='lager'&&['entwurf','entwurf-b','entwurf-c'].includes(marker)){
   location.replace('/look.html#'+(marker==='entwurf-c'?'c':marker==='entwurf-b'?'b':'a'));return;
  }else if(page==='sync')syncPage();else if(page==='lager')currentInventory(marker);
- else if(page==='map')mapPage(marker,estimateUntil);
+ else if(page==='map')mapPage(marker,estimateUntil,plan);
  else ({plan:planPage,time:timePage,diary:diaryPage,supplies:suppliesPage})[page](marker);
+ if(preview)return;
+ if(page==='plan'||page==='map')renderBrief(window.questSnapshot||{});
  if(location.hash!=='#'+(page==='map'?book.map:page))history.replaceState(null,'','#'+(page==='map'?book.map:page));
  persist();
 }
 const show=x=>$screen.innerHTML='<div class="page">'+x+'</div>';
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go,b.dataset.mark||'')});
-$('#wide').innerHTML=ico('expand');$('#wide').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>toast('Vollbild über F11 öffnen.'));
+$('#quitCompanion').onclick=()=>{
+ dialog(title('Companion beenden',btn('close','Schließen','data-dismiss'))+
+  '<p>Das beendet den lokalen Dienst, die Bilderkennung, laufende Abgleiche, Relay und die Drohne für alle Companion-Fenster. Tarkov bleibt geöffnet.</p>'+
+  '<div class="flex"><button id="quitCancel">Abbrechen</button><button id="quitNow">Jetzt beenden</button></div><p role="status" id="quitStatus"></p>');
+ const cancel=$('#quitCancel'),confirm=$('#quitNow'),status=$('#quitStatus');
+ cancel.onclick=()=>$('#dialog').close();
+ confirm.onclick=async()=>{
+  if(leaving)return;
+  confirm.disabled=cancel.disabled=true;
+  leaving=true;
+  status.textContent='Speichere und beende …';
+  try{
+   await saveChain;
+   await api('shutdown',{});
+   document.body.innerHTML='<main class="wait">Companion beendet. Dieses Fenster kannst du schließen.</main>';
+   window.close();
+  }catch(e){
+   leaving=false;
+   status.textContent='Beenden fehlgeschlagen. '+e.message;
+   confirm.disabled=cancel.disabled=false;
+  }
+ };
+};
+const wideButton=$('#wide');
+wideButton.innerHTML=ico('expand');
+function browserFullscreen(){
+  return !document.fullscreenElement && Math.abs(window.innerHeight-screen.height)<=2 &&
+    Math.abs(window.innerWidth-screen.width)<=2;
+}
+function refreshFullscreenLabel(){
+  const active=!!document.fullscreenElement;
+  const label=active?'Vollbild verlassen':browserFullscreen()?'Fenstermodus mit F11':'Vollbild';
+  wideButton.title=label+' · Browser-Vollbild mit F11 umschalten';
+  wideButton.setAttribute('aria-label',label);
+  wideButton.setAttribute('aria-pressed',String(active));
+}
+document.addEventListener('fullscreenchange',refreshFullscreenLabel);
+window.addEventListener('resize',refreshFullscreenLabel);
+refreshFullscreenLabel();
+wideButton.onclick=async()=>{
+  try{
+    if(document.fullscreenElement) await document.exitFullscreen();
+    else if(browserFullscreen())toast('Mit F11 zurück zum Fenster. Windows + Umschalt + Pfeil rechts wechselt den Bildschirm.');
+    else await document.documentElement.requestFullscreen();
+  }catch{toast('Browser-Vollbild mit F11 umschalten.');}
+};
 function clock(){$('#clock').textContent=new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}clock();setInterval(clock,10000);
 window.onresize=()=>resize?.();
 document.addEventListener('keydown',e=>{
@@ -81,7 +139,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='/'){e.preventDefault();$('input[type=search]')?.focus()}
  if(e.key==='Escape'&&page==='map')$('#fit')?.click();
 });
-function mapPage(marker,estimateUntil=0){
+function mapPage(marker,estimateUntil=0,plan=null){
  if(!maps.length){show(head('Lokale Installation','Karten')+'<p>Keine Karten installiert. Hinweise zur Einrichtung stehen in BUILD.md.</p><button data-go="lager">Lager öffnen</button>');return}
  const m=maps.find(a=>a.id===book.map)||maps[0];book.map=m.id;
  const categories={loot:'Fundorte',exit:'Ausgänge',quest:'Quests',poi:'Orte',own:'Eigene'};
@@ -94,10 +152,29 @@ function mapPage(marker,estimateUntil=0){
  <div class="float zoom">${btn('plus','Vergrößern','id="zin"')}<small id="percent"></small>${btn('minus','Verkleinern','id="zout"')}${btn('fit','Ganze Karte · 0','id="fit"')}${btn('own','Ort markieren','id="pinmode"')}</div>
  <div class="mapFooter">${urlLink('/maps/credits.html',m.author+' · CC BY-NC-SA 4.0')}</div></div>
  <aside class="side"><div><div class="eyebrow">Escape from Tarkov</div><div class="row"><h1>${m.name}</h1><div id="roles"></div></div></div>
- ${inp('mq','Ort oder Ausgang suchen')}<div class="filters" id="filters"></div><div id="focus"></div><div id="places"></div><div class="shy">Aktive Ausgänge im Raid mit zweimal O prüfen.</div></aside>`;
+ ${inp('mq','Ort oder Ausgang suchen')}<div class="filters" id="filters"></div><div id="focus"></div><section id="mapBrief"></section><div id="places"></div><div class="shy">Aktive Ausgänge im Raid mit zweimal O prüfen.</div></aside>`;
  const field=$('#field'),terrain=$('#terrain'),marks=$('#marks'),places=$('#places');
  let estimate=null,expiry;
  const valid=p=>(side==='Alle'||p.side===side||p.side==='Beide'||!p.side);
+ let stops=Array.isArray(plan)&&plan.length>=2&&plan.length<=10?plan.map(n=>points.find(p=>valid(p)&&p.name===n)):[];
+ if(stops.some(p=>!p)||new Set(stops).size!==stops.length)stops=[];
+ const line=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ line.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+ marks.before(line);
+ function fitPlan(){
+  const xs=stops.map(p=>p.x),ys=stops.map(p=>p.y);
+  const dx=Math.max(...xs)-Math.min(...xs),dy=Math.max(...ys)-Math.min(...ys);
+  u=(Math.min(...xs)+dx/2)/m.width;v=(Math.min(...ys)+dy/2)/m.height;
+  const w=field.clientWidth,h=field.clientHeight,base=Math.min((w-32)/m.width,(h-36)/m.height);
+  zoom=Math.max(.65,Math.min(3,(w*.68)/(dx||1)/base,(h*.73)/(dy||1)/base));
+ }
+ function drawPlan(){
+  line.innerHTML=stops.slice(1).map((p,i)=>{
+   const a=stops[i],x=cx+a.x*scale,y=cy+a.y*scale,X=cx+p.x*scale,Y=cy+p.y*scale;
+   const d='M'+x+' '+y+' L'+X+' '+Y,angle=Math.atan2(Y-y,X-x)*180/Math.PI;
+   return '<path d="'+d+'" stroke="#061923" stroke-width="8" opacity=".85"/><path d="'+d+'" stroke="#66ffea" stroke-dasharray="13 8" stroke-width="4"/><path transform="translate('+((x+X)/2)+' '+((y+Y)/2)+') rotate('+angle+')" d="M-12 -11L13 0 -12 11 -7 0Z" fill="#66ffea" stroke="#09212b" stroke-width="2"/>';
+  }).join('');
+ }
  function position(){
   const w=field.clientWidth,h=field.clientHeight;
   scale=Math.min((w-32)/m.width,(h-36)/m.height)*zoom;
@@ -108,14 +185,17 @@ function mapPage(marker,estimateUntil=0){
   const collides=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
   const pins=all('.pin',marks).map(b=>{const p=points[+b.dataset.i],x=cx+p.x*scale,y=cy+p.y*scale;b.style.left=x+'px';b.style.top=y+'px';return {b,p,x,y}});
   for(const {x,y} of pins)taken.push([x-.69*font,y-.69*font,x+.69*font,y+.69*font]);
-  const pri=p=>p===selection?0:p.type==='own'?1:p.type==='quest'?2:p.type==='exit'?3:4;
+  drawPlan();
+  const pri=p=>stops.includes(p)?-1:p===selection?0:p.type==='own'?1:p.type==='quest'?2:p.type==='exit'?3:4;
   pins.sort((a,b)=>pri(a.p)-pri(b.p));
   for(const {b,p,x,y} of pins){
    const label=$('span',b);label.style.display='block';label.style.transform='';
    const lw=label.offsetWidth,lh=label.offsetHeight;
    const offset=font*(p===estimate?2.45:p===selection?1.17:.89);
    let best=null;
-   for(const [dx,dy] of [[-lw/2,offset],[-lw/2,-offset-lh],[offset,-lh/2],[-offset-lw,-lh/2]]){
+   const slots=[[-lw/2,offset],[-lw/2,-offset-lh],[offset,-lh/2],[-offset-lw,-lh/2]];
+   if(stops.includes(p))slots.unshift([2.3*font,-lh/2],[-2.3*font-lw,-lh/2]);
+   for(const [dx,dy] of slots){
     const rect=[x+dx-3,y+dy-2,x+dx+lw+3,y+dy+lh+2];
     if(rect[0]<2||rect[1]<0||rect[2]>w-2||rect[3]>h||taken.some(t=>collides(t,rect)))continue;
     best={dx,dy,rect};break;
@@ -128,6 +208,8 @@ function mapPage(marker,estimateUntil=0){
   $('#roles').innerHTML=tabs([['PMC','PMC'],['Scav','Scav'],['Alle','Alle']],side,'role');
   $('#filters').innerHTML=Object.entries(categories).filter(([k])=>points.some(p=>p.type===k&&valid(p))).map(([k,l])=>`<button data-filter="${k}" class="pill ${k} ${hidden.has(k)?'':'on'}">${ico(k)}${l}</button>`).join('');
   list=points.filter(p=>valid(p)&&!hidden.has(p.type)&&(!q||norm(p.name).includes(q)||norm(p.note||'').includes(q)));
+  if(stops.some(p=>!valid(p)))stops=[];
+  for(const p of stops)if(!list.includes(p))list.push(p);
   if(!list.includes(selection))selection=null;
   if(selection!==estimate)estimate=null;
   const p=selection;
@@ -141,6 +223,23 @@ function mapPage(marker,estimateUntil=0){
    ping.setAttribute('aria-label',label.textContent);
    $('#focus .sub').textContent='Geschätzter Standort · aus dem Spielbild';
   }
+  if(m.id==='customs'&&side!=='Scav'&&!p)$('#focus').insertAdjacentHTML('beforeend','<button id="watchQuest">Background Check · Taschenuhr zeigen</button>');
+  const woodsPMC=m.id==='woods'&&side==='PMC';
+  const tour=woodsPMC&&['Convoy','USEC Camp'].every(n=>stops.some(p=>p.name===n));
+  if(woodsPMC&&!stops.length&&!p)$('#focus').insertAdjacentHTML('beforeend','<button id="woodsQuest">Search Mission · Questplan</button>');
+  if(stops.length){
+   stops.forEach((p,i)=>{
+    const b=marks.querySelector('[data-i="'+points.indexOf(p)+'"]'),label=$('span',b);
+    b.classList.add('planPin');
+    if(!i&&!tour)b.classList.add('selected','estimate');
+    const text=(i===stops.length-1&&p.type==='exit'?'Geplanter Ausgang · ':tour?'Ziel '+(i+1)+' · ':i===0?'Start · ':i===stops.length-1?'Ziel · ':'Stopp · ')+p.name;
+    label.textContent=text;b.setAttribute('aria-label',text);
+    if(i||tour)$('i',b).textContent=String(i+1);
+   });
+   $('#focus').insertAdjacentHTML('afterbegin','<div class="focuscard"><div class="row"><strong>Geplante Route</strong>'+btn('close','Route ausblenden','id="clearPlan"')+'</div><div class="sub">'+stops.map(p=>esc(p.name)).join(' → ')+'</div><button id="fitPlan">Ganze Route zeigen</button></div>');
+  }
+  if(tour)$('#focus .focuscard').insertAdjacentHTML('beforeend',(stops.length===2?'<button id="reverseTour">Reihenfolge drehen</button>':'')+'<div class="sub">Search Mission · Konvoi und Camp besuchen. Im USEC Camp auch Rough Tarkov prüfen.</div>');
+  if(woodsPMC)$('#focus').insertAdjacentHTML('beforeend','<div class="focuscard"><strong>Ausgang prüfen · zweimal O</strong><div class="sub">Nur Ausgänge dieser Runde einplanen. Vor Ort auf den Ausstiegs-Countdown achten.</div></div>');
   const prev=places.scrollTop;
   places.innerHTML=Object.entries(categories).map(([k,l])=>{
    const a=list.filter(p=>p.type===k).sort((a,b)=>a.name.localeCompare(b.name,'de'));
@@ -166,6 +265,17 @@ function mapPage(marker,estimateUntil=0){
    if(b.dataset.role){side=b.dataset.role;store();draw()}
    if(b.dataset.filter){const t=b.dataset.filter;if(hidden.has(t))hidden.delete(t);else hidden.add(t);store();draw()}
    if(b.id==='unpick'){selection=null;draw()}
+   if(b.id==='fitPlan'){fitPlan();position()}
+   if(b.id==='watchQuest'){
+    const watch=points.find(p=>p.name==='Bronzene Taschenuhr');
+    if(watch){hidden.delete('quest');q='';$('#mq').value='';select(watch)}
+   }
+   if(b.id==='woodsQuest'){
+    const route=['Convoy','USEC Camp'].map(n=>points.find(p=>valid(p)&&p.name===n));
+    if(route.every(Boolean)){stops=route;selection=null;fitPlan();draw()}
+   }
+   if(b.id==='reverseTour'){stops.reverse();draw()}
+   if(b.id==='clearPlan'){stops=[];sessionStorage.setItem('hiddenRoute',lastCmd);reset()}
    if(b.id==='removePin'){book.pins=book.pins.filter(a=>a!==selection);selection=null;refreshPoints();persist();draw()}
  }
  $screen.addEventListener('click',clicked);teardown=()=>{clearTimeout(expiry);$screen.removeEventListener('click',clicked)};
@@ -191,25 +301,17 @@ function mapPage(marker,estimateUntil=0){
   estimate=chosen;
   expiry=setTimeout(()=>{if(estimate){estimate=null;selection=null;draw()}},estimateUntil-Date.now());
  }
- if(chosen){hidden.delete(chosen.type);if(!valid(chosen))side='Alle';select(chosen)}else{draw();if(marker)toast('Ort auf dieser Karte nicht gefunden.')}
+ if(stops.length){fitPlan();draw()}
+ else if(chosen){hidden.delete(chosen.type);if(!valid(chosen))side='Alle';select(chosen)}else{draw();if(marker)toast('Ort auf dieser Karte nicht gefunden.')}
  document.fonts.ready.then(()=>{if(field.isConnected)position()})
 }
 
 
 function planPage(){
- const section=(k,label)=>`<section class="card">${title(label,'<small id="'+k+'N"></small>')}<div id="${k}List"></div><form class="add" id="${k}Form"><input required maxlength="120" aria-label="${label} ergänzen" placeholder="${k==='quests'?'Neue Aufgabe':'Artikel und Menge'}"><button class="primary">${ico('plus')}Hinzufügen</button></form></section>`;
- show(head('Escape from Tarkov','Raidplaner','<button data-go="woods">'+ico('map')+'Woods</button>')+`<div class="cols"><div>${section('quests','Aufgaben')}<div class="card">${title('Notizen')}<textarea id="notes" placeholder="Was möchtest du beim nächsten Raid mitnehmen?">${esc(book.notes)}</textarea><div class="sub" id="saved">Lokal gespeichert</div></div></div>${section('shop','Einkaufsliste')}</div><p class="hint">Setze die Häkchen selbst, sobald du die Ziele erledigt hast.</p>`);
- for(const k of ['quests','shop']){
-  const render=()=>{
-    $('#'+k+'N').textContent=book[k].filter(x=>x.done).length+' / '+book[k].length+' erledigt';
-    const el=$('#'+k+'List');
-    el.innerHTML=book[k].map((v,i)=>`<div class="todo ${v.done?'done':''}"><label><input type="checkbox" data-idx="${i}" ${v.done?'checked':''}>${esc(v.label)}</label>${v.marker?btn('map','Auf Woods zeigen','data-go="woods" data-mark="'+esc(v.marker)+'"'):''}${btn('close','Entfernen','data-del="'+i+'"')}</div>`).join('')||'<div class="wait">Liste leer</div>';
-    el.onchange=e=>{if(e.target.dataset.idx==null)return;book[k][+e.target.dataset.idx].done=e.target.checked;persist();render()};
-    el.onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;book[k].splice(+b.dataset.del,1);persist();render()}
-  };
-  $('#'+k+'Form').onsubmit=e=>{e.preventDefault();const el=$('input',e.target);if(!el.value.trim())return;book[k].push({label:el.value.trim(),done:false});el.value='';persist();render()};render()
- }
- $('#notes').oninput=e=>{book.notes=e.target.value;persist()};
+ show(head('Automatischer Abgleich','Aufgaben','<button data-go="supplies">Benötigte Items</button><button data-go="sync">Abgleichen</button>')+
+ '<div class="tools qSwitch"><button id="qMine" aria-pressed="true">Meine Aufgaben</button><button id="qAll" aria-pressed="false">Katalog · '+catalogRows.length+'</button></div>'+
+ '<section class="card" id="qPersonal"><div id="planBrief"></div></section><section id="qLibrary" hidden></section>');
+ mountQuestLibrary();
 }
 const median=a=>{const b=a.filter(n=>n!=null).sort((x,y)=>x-y),n=b.length;return n?(b[Math.floor(n/2)]+b[Math.floor((n-1)/2)])/2:null};
 function timePage(){
@@ -227,32 +329,43 @@ function command(c){
  if(!c?.id||c.id===lastCmd)return false;
  lastCmd=c.id;localStorage.setItem('lastCmd',lastCmd);
  if(['PMC','Scav','Alle'].includes(c.side))book.side=c.side;
- if($('#dialog').open)$('#dialog').close();go(c.to,c.marker,c.estimateUntil);return true
+ if($('#dialog').open)$('#dialog').close();go(c.to,c.marker,c.estimateUntil,c.routeUntil>Date.now()?c.route:null);return true
 }
 async function tick(){
+ if(leaving){setTimeout(tick,2200);return}
  try{
   const d=await api('tick');
+  if(d.mode!==db.mode)return location.reload();
   const raidsUpdated=JSON.stringify(db.raids)!==JSON.stringify(d.raids);
   Object.assign(db,d);
   $('#sync').textContent='Lokal';$('#sync').classList.remove('off');
   if(command(d.view))return;
+  followRaid(d.raids?.[0]);
   if(page==='time'&&raidsUpdated)timePage();
  }catch{$('#sync').textContent='Offline';$('#sync').classList.add('off')}
  finally{setTimeout(tick,2200)}
 }
 async function init(){
+ await loadHideoutCatalog();
  [db,maps,lootData]=await Promise.all([api('start'),fetch('/maps/index.json').then(r=>r.json()),fetch('/loot.json').then(r=>r.json()).catch(()=>({}))]);
+ const profileInfo=await api('profiles').catch(()=>({}));setupSeason(profileInfo.currentSeason);
+ if(profileInfo.productVersion)document.body.dataset.productVersion=profileInfo.productVersion;
+ if(!modeNames[db.mode]&&/^season-[1-9][0-9]{0,2}$/.test(db.mode))modeNames[db.mode]='Archiv '+db.mode.slice(7);
  lastCmd=localStorage.getItem('lastCmd')||'';
- book={page:maps.length?'map':'lager',map:'woods',side:'PMC',pins:[],shop:[],quests:[],...db.book};
+ book={sightPaused:false,page:maps.length?'map':'lager',map:'woods',side:'PMC',pins:[],shop:[],quests:[],...db.book};
  const savedTasks=await fetch('/task-roster.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
  mergeTaskRoster(book,savedTasks);
+ // Retire the exclusive Hideout scan without touching levels or notes.
+ book.hideoutRequest="";
  book.wants??={};installReader();if(typeof installActivity==='function')installActivity();if(typeof installSight==="function")installSight();
  const dest=location.hash.slice(1)||book.page;
  if(!command(db.view)){
   const resume=db.view?.estimateUntil>Date.now()&&db.view.to===dest&&book.map===dest;
-  if(resume)go(dest,db.view.marker,db.view.estimateUntil);else go(dest);
+  if(db.view?.routeUntil>Date.now()&&db.view.to===dest&&sessionStorage.getItem('hiddenRoute')!==db.view.id)go(dest,'',0,db.view.route);
+  else if(resume)go(dest,db.view.marker,db.view.estimateUntil);else go(dest);
  }
  tick();
+ installGuide();
 }
 window.addEventListener('hashchange',()=>{if(book)go(location.hash.slice(1))});
 init().catch(e=>{$screen.innerHTML='<div class="wait">Lokale Daten konnten nicht geladen werden. Bitte den Companion erneut öffnen.</div>';console.error(e)});

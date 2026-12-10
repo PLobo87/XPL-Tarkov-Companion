@@ -159,6 +159,8 @@ function latestStock(source,checked){
  return [...out].map(([key,row])=>{const [side,name]=key.split('|');return {...row,key,side,name}})
 }
 function labSummary(p){
+ if(p.space)return 'TEST · '+p.label+' · '+p.used+' von '+p.capacity+' simulierten Plätzen · '+(p.used>p.capacity?(p.used-p.capacity)+' über Kapazität':(p.capacity-p.used)+' frei');
+ if(p.unitsOnly)return 'TEST · '+p.label+' · '+p.used+' Stück · '+Object.keys(p.items).length+' Arten';
  return 'TEST · '+p.label+' · '+p.used+'/'+p.capacity+' Felder belegt · '+(p.capacity-p.used)+' frei · '+p.missing+' fehlen · '+p.extra+' zu viel';
 }
 async function currentInventory(query=''){
@@ -177,7 +179,7 @@ async function currentInventory(query=''){
   layout(true)
  }else $('#caseBack').hidden=true;
  $('#stockSearch').value=query;
- try{catalog=await (await fetch('/bestand.json')).json()}catch{}
+ try{const res=await fetch('/bestand.json');if(res.ok)catalog=await res.json()}catch{}
  if(seq!==uiSeq)return;
  const band=document.createElement('section');
  band.id='stockEnvironment';
@@ -185,14 +187,20 @@ async function currentInventory(query=''){
  band.innerHTML='<strong role="status">Echtbestand</strong><span>Lokales Lager</span><label for="lab">Testmodus</label><select id="lab" aria-label="Lagerumgebung wechseln"><option value="">Aus · Echtbestand</option></select><button hidden>Test beenden</button>';
  $('.shell').before(band);
  const lab=$('#lab'),exit=band.querySelector('button');
+ band.hidden=!isDev();
  exit.onclick=()=>{lab.value='';lab.onchange();lab.focus()};
- fetch('/lager-tests.json').then(r=>r.json()).then(data=>{
+ fetch('/lager-tests.json').then(r=>r.ok?r.json():[]).catch(()=>[]).then(data=>{
+  if(!Array.isArray(data))data=[];
   if(seq!==uiSeq)return;
-  profiles=data;
-  data.forEach((p,i)=>lab.add(new Option('Test · '+p.label,String(i))));
+  profiles=data.concat(demoStock(),spaceScenarios());
+  profiles.forEach((p,i)=>lab.add(new Option('Test · '+p.label,String(i))));
+  const requested=window.demoNext||sessionStorage.getItem('demoShelf:'+db.mode);window.demoNext=null;
+  if(isDev()&&requested){const idx=profiles.findIndex(p=>p.label===requested);if(idx>=0){lab.value=String(idx);lab.onchange()}}
  }).catch(()=>lab.title='Testprofile nicht verfügbar');
  lab.onchange=()=>{
   profile=lab.value===''?null:profiles[+lab.value];
+  if(profile)sessionStorage.setItem('demoShelf:'+db.mode,profile.label);
+  else sessionStorage.removeItem('demoShelf:'+db.mode);
   filter='Alle';$('#stockSearch').value='';
   $('#resOpen').disabled=!!profile;
   band.classList.toggle('simulation',!!profile);
@@ -205,7 +213,7 @@ async function currentInventory(query=''){
  };
  const groups=new Map();
  for(const [category,,items] of catalog.groups||[])for(const name of Object.keys(items))groups.set(name,category);
- const group=n=>groups.get(n)||(['AFAK','Propital','Splint','Car medkit'].includes(n)?'Medizin':'Material');
+ const group=n=>['Proviant','Medizin','Material','Rucksäcke'][shelfGroup(n)]||groups.get(n)||(['AFAK','Propital','Splint','Car medkit'].includes(n)?'Medizin':'Material');
  let entries=[];
  function draw(){
   cases?.search($('#stockSearch').value);
@@ -221,7 +229,7 @@ async function currentInventory(query=''){
   $('#nowGrid').innerHTML=sections.map(cat=>{
    const a=view.filter(t=>t.group===cat).sort((a,b)=>a.name.localeCompare(b.name,'de'));
    if(!a.length)return '';
-   return '<section class="card">'+title(esc(cat),'<small>'+a.length+'</small>')+a.map(t=>'<button class="nowItem" data-stockkey="'+esc(t.key)+'"><span>'+(typeof medicalIcons!=='undefined'&&medicalIcons.has(t.name)?'<img class="medThumb" alt="" src="'+medicalIcons.get(t.name)+'">':'')+esc(t.name)+'</span><small>'+esc(t.side)+'</small><b class="'+(t.verified?'confirmed':'')+'">'+(t.verified?'✓ ':'≈ ')+t.qty+'</b></button>').join('')+'</section>'
+   return '<section class="card">'+title(esc(cat),'<small>'+a.length+'</small>')+a.map(t=>'<button class="nowItem" data-stockkey="'+esc(t.key)+'"><span>'+(typeof medicalIcons!=='undefined'&&medicalIcons.has(shelfName(t.name))?'<img class="medThumb" alt="" src="'+medicalIcons.get(shelfName(t.name))+'">':'')+esc(t.name)+'</span><small>'+esc(t.side)+'</small><b class="'+(t.verified?'confirmed':'')+'">'+(t.verified?'✓ ':'≈ ')+t.qty+'</b></button>').join('')+'</section>'
   }).join('')||'<p class="hint">'+(profile&&!entries.length?'Leeres Testlager':entries.length?'Keine Treffer für diesen Filter.':'Noch keine aktuelle Sichtung. Unter Sync kannst du den ersten Durchlauf starten.')+'</p>';
  }
  function update(){

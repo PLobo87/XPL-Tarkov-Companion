@@ -1,13 +1,14 @@
 'use strict';
 function fieldCases(root,editQuantity){
  const labels=['Proviant','Medizin','Material','Taschen'],codes=['01','02','03','04'];
- const sections=['Waffen','Waffenteile','Munition'];
+ const sections=['Waffenkoffer','Magazinkoffer','Munitionskiste'];
  const symbols=['M4 10h16a8 8 0 0 1-16 0ZM8 20h8M9 7V4m6 3V4','M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z','M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10M7 5l9 5','M5 21V9a7 7 0 0 1 14 0v12ZM8 21v-7h8v7M9 9h6'];
  let focus=-1,art={},rows=[],snapshot={},aliases={},query='',warnings='',extraOnly=false;
  const q=s=>root.querySelector(s);
- root.innerHTML='<div class="caseHead"><h1>Lager</h1><div id="caseCount"></div><div class="caseModes"><button id="roomToggle" hidden>3D-Raum</button><button id="caseExtra">Über Reserve</button><button id="caseList">Listenansicht</button></div></div><div class="caseDeck"></div><div class="caseFoot"><span id="caseLegend"></span><button id="caseCoverage"></button></div>';
- const category=t=>['AI-2','CMS','Bandage','Grizzly','Analgin','SJ6','OScope','AFAK','Propital','Splint','Car medkit'].includes(t.name)?1:['Berkut','Mechanism','LK 3F','Takedown'].includes(t.name)?3:['MRE','Iskra','Crackers','Emelya','Saury','Squash','Herring','Croutons','Sugar','Mayo','Peas','Noodles','Tarker','Salt','Humpback','Sprats','Pâté','Water','Wasser'].includes(t.name)?0:({'Proviant':0,'Medizin':1,'Rucksäcke':3}[t.group]??2);
- const image=t=>typeof medicalIcons!=='undefined'&&medicalIcons.has(t.name)?'<img alt="" draggable="false" src="'+medicalIcons.get(t.name)+'">':art[t.name]?.src?.startsWith('data:image/')?'<img alt="" draggable="false" src="'+esc(art[t.name].src)+'">':'<span class="caseMissing">'+esc(t.name.slice(0,2).toUpperCase())+'</span>';
+ root.innerHTML='<div class="caseHead"><h1>Lager</h1><div id="caseCount"></div><div class="caseModes"><button id="caseLibrary">Kisten</button><button id="roomToggle" hidden>3D-Raum</button><button id="caseExtra">Über Reserve</button><button id="caseList">Listenansicht</button></div></div><div class="caseDeck"></div><div class="caseFoot"><span id="caseLegend"></span><button id="caseCoverage"></button></div>';
+ const category=t=>shelfGroup(t.name)??legacyCategory(t);
+ const legacyCategory=t=>t.name==='Tuna'?0:t.name==='Medicine case'?1:t.name==='Holodilnick'?0:['AI-2','CMS','Bandage','Grizzly','Analgin','SJ6','OScope','AFAK','Propital','Splint','Car medkit'].includes(t.name)?1:['Berkut','Mechanism','LK 3F','Takedown'].includes(t.name)?3:['MRE','Iskra','Crackers','Emelya','Saury','Squash','Herring','Croutons','Sugar','Mayo','Peas','Noodles','Tarker','Salt','Humpback','Sprats','Pâté','Water','Wasser'].includes(t.name)?0:({'Proviant':0,'Medizin':1,'Rucksäcke':3}[t.group]??2);
+ const image=t=>typeof medicalIcons!=='undefined'&&medicalIcons.has(shelfName(t.name))?'<img alt="" draggable="false" src="'+medicalIcons.get(shelfName(t.name))+'">':art[t.name]?.src?.startsWith('data:image/')?'<img alt="" draggable="false" src="'+esc(art[t.name].src)+'">':'<span class="caseMissing">'+esc(t.name.slice(0,2).toUpperCase())+'</span>';
  const total=a=>a.reduce((n,t)=>n+t.qty,0), amount=a=>(a.every(t=>t.verified)?'':'≈ ')+total(a);
  const shape=i=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+symbols[i]+'"/></svg>';
  let room=null,inRoom=false,returnRoom=false;
@@ -16,10 +17,10 @@ function fieldCases(root,editQuantity){
   inRoom=on;deck.hidden=on;q('.roomStage').hidden=!on;toggle.textContent=on?'Regalübersicht':'3D-Raum';
  }
  if(typeof createStockRoom==='function'&&window.THREE){
-  deck.insertAdjacentHTML('beforebegin','<div class="roomStage" hidden><canvas tabindex="0" aria-label="3D-Lager. Ziehen zum Umsehen, Mausrad oder Pfeiltasten zum Gehen, Pos1 zum Eingang."></canvas><div class="roomGuide">Ziehen · Umsehen　 /　 Mausrad · Gehen　 /　 Regal anklicken</div><div class="roomShelves">'+labels.map((name,i)=>'<button data-shelf="'+i+'">'+name+' <b>–</b></button>').join('')+'</div><div class="walk">'+[['left','↶','Links drehen'],['in','↑','Vorwärts'],['home','Eingang','Zum Eingang'],['out','↓','Zurück'],['right','↷','Rechts drehen']].map(([a,s,t])=>'<button data-walk="'+a+'" aria-label="'+t+'" title="'+t+'">'+s+'</button>').join('')+'</div></div>');
+  deck.insertAdjacentHTML('beforebegin','<div class="roomStage" hidden><canvas tabindex="0" aria-label="3D-Lager. Ziehen zum Umsehen, Mausrad oder Pfeiltasten zum Gehen, Pos1 zum Eingang."></canvas><div class="roomGuide">Ziehen · Umsehen　 /　 Mausrad · Gehen　 /　 Regal anklicken</div><div class="roomShelves">'+labels.map((name,i)=>'<button data-shelf="'+i+'">'+name+' <b>–</b></button>').join('')+'</div><div class="walk">'+[['food','Dosen','Proviant aus der Nähe ansehen'],['med','Medizintaschen','Medizin aus der Nähe ansehen'],['boxes','Kisten','Kisten im Gang ansehen'],['tools','Material','Material aus der Nähe ansehen'],['bags','Taschen','Taschen aus der Nähe ansehen'],['left','↶','Links drehen'],['in','↑','Vorwärts'],['home','Eingang','Zum Eingang'],['out','↓','Zurück'],['right','↷','Rechts drehen']].map(([a,s,t])=>'<button data-walk="'+a+'" aria-label="'+t+'" title="'+t+'">'+s+'</button>').join('')+'</div></div>');
   const open=i=>{returnRoom=true;focus=i;showRoom(false);paint();q('[data-case]')?.focus({preventScroll:true})};
   try{
-   room=createStockRoom(q('.roomStage'),open);toggle.hidden=false;showRoom(true);
+   room=createStockRoom(q('.roomStage'),open,openContainer);toggle.hidden=false;showRoom(true);
    toggle.onclick=()=>{focus=-1;returnRoom=false;showRoom(!inRoom);paint()};
    q('.roomShelves').onclick=e=>{const b=e.target.closest('[data-shelf]');if(b)open(+b.dataset.shelf)};
    q('canvas').addEventListener('webglcontextlost',()=>{if(root.isConnected&&room){returnRoom=false;showRoom(false);toggle.hidden=true;toast('3D pausiert · Regalübersicht aktiv')}},{once:true})
@@ -30,10 +31,29 @@ function fieldCases(root,editQuantity){
  function highlight(){
   const matches=rows.filter(match),n=matches.length;
   room?.sync(labels.map((_,i)=>matches.filter(t=>category(t)===i).length),
-   snapshot.profile?labels.map((_,i)=>total(matches.filter(t=>category(t)===i))/snapshot.profile.capacity):null,
-   matches.reduce((q,t)=>{q[t.name]=(q[t.name]||0)+t.qty;return q},Object.create(null)));
+
+   matches.reduce((q,t)=>{const k=shelfName(t.name);q[k]=(q[k]||0)+t.qty;return q},Object.create(null)));
   q('#caseCount').innerHTML='<b>'+new Set(rows.map(t=>t.name)).size+'</b> Arten <i></i> <b>'+amount(rows)+'</b> Stück'+(query||extraOnly?' <i></i> <b>'+n+'</b> Treffer':'');
   root.querySelectorAll('[data-piece]').forEach(b=>{const hit=match(rows[+b.dataset.piece]);b.classList.toggle('caseDim',!hit);b.classList.toggle('caseHit',!!(query||extraOnly)&&hit)});
+ }
+ function caseImage(key){
+  const src=medicalIcons.get(key);
+  return src?'<img alt="" src="'+esc(src)+'">':'<span class="caseMissing">'+esc(key.slice(0,2))+'</span>'
+ }
+ function catalog(){
+  const cards=xplCases.map(([key,title,base,accent])=>{
+   const count=rows.filter(t=>shelfName(t.name)===key);
+   return '<button class="boxCard" style="--trim:'+accent+'" data-bin="'+esc(key)+'"><small>'+esc(title)+'</small>'+caseImage(key)+'<strong>'+esc(key)+'</strong><span>'+(count.length?amount(count)+' im Lager':'Vorschau')+'</span></button>'
+  });
+  dialog(title('Kisten & Taschen',btn('close','Schließen','data-dismiss'))+'<div class="boxLibrary">'+cards.join('')+'</div>');
+  $('#dialog').querySelectorAll('[data-bin]').forEach(b=>b.onclick=()=>openContainer(b.dataset.bin,true))
+ }
+ function openContainer(name,back=false){
+  const key=shelfName(name),{list,source,total}=binContents(key,rows,!!snapshot.profile,category);
+  const mark=t=>'<div class="lotMark '+(t.name==='Lose'?'loose':'')+'" aria-hidden="true">'+Array.from({length:Math.min(t.qty,12)},(_,i)=>'<i style="--n:'+i+'"></i>').join('')+'</div>';
+  const pieces=list.map(t=>'<div class="binItem"><div>'+(t.symbol?mark(t):image(t))+'</div><b>'+esc(t.name)+' × '+(t.verified?'':'≈ ')+t.qty+'</b><small>'+(t.symbol?'Symbolische Ansicht':esc(packing(t.name,t.qty)))+'</small></div>').join('');
+  dialog(title(esc(key),btn('close','Schließen','data-dismiss'))+'<div class="binHeader">'+caseImage(key)+'<div><b>'+esc(source)+'</b><p>'+(list.length?amount(list)+' Einheiten':total?total+' im Lager':'')+'</p></div></div>'+(pieces?'<div class="binGrid binTray">'+pieces+'</div>':'')+(back?'<button id="allBoxes">← Alle Behälter</button>':''));
+  if(back)$('#allBoxes').onclick=catalog
  }
  function paint(){
   const area=snapshot.stockSync?.manual?.areas?.Lager;
@@ -45,8 +65,8 @@ function fieldCases(root,editQuantity){
    cols=Math.max(1,cols,Math.ceil(Math.sqrt(a.length*[2.9,1.65,2.25,1.3][i])-.2));
    const nr=Math.max(1,Math.ceil(a.length/cols));
    const box='<button class="caseLid" data-case="'+i+'" aria-expanded="'+(focus===i)+'"><span>'+shape(i)+g+'</span><small>'+a.length+' Arten　/　'+amount(a)+' Stück</small><b>'+(focus===i?(returnRoom?'Zum Raum　×':'Alle Kisten　×'):'↗')+'</b></button>';
-   return '<section class="hardcase case'+i+'" style="--nx:'+cols+';--ny:'+nr+'"><div class="caseRim">'+box+'<div class="caseFoam">'+a.map((t,j)=>'<button class="casePiece" data-piece="'+rows.indexOf(t)+'" title="'+esc(t.name+' · '+t.side+(art[t.name]?.variant?' · Beispielbild':''))+'" style="--angle:'+[-5,3,-2,6,-4,2,0][j%7]+'deg"><span class="casePhoto">'+image(t)+'</span><span class="caseName">'+esc(t.name)+'</span><strong class="'+(t.verified?'ok':'')+'">'+(t.verified?'✓':'≈')+t.qty+'</strong></button>').join('')+(a.length?'':'<span class="caseEmpty">Keine Sichtung</span>')+'</div></div><i class="latch"></i><i class="latch end"></i><span class="caseSerial">XPL　/　'+codes[i]+'</span></section>'
-  }).join('')+(focus===-1?'<section class="caseScope" aria-label="Erfassungsstand"><h2>Ausrüstung <small>Vorschau · Bestand offen</small></h2>'+sections.map((label,i)=>'<div class="proxyBay"><span class="proxyBox proxy'+i+'" aria-hidden="true"><i></i></span><span>'+label+'</span></div>').join('')+'</section>':'');
+   return '<section class="hardcase case'+i+'" style="--nx:'+cols+';--ny:'+nr+'"><div class="caseRim">'+box+'<div class="caseFoam">'+a.map((t,j)=>'<button class="casePiece" data-piece="'+rows.indexOf(t)+'" title="'+esc(t.name+' · '+t.side+(art[t.name]?.variant?' · Beispielbild':''))+'" style="--angle:'+[-5,3,-2,6,-4,2,0][j%7]+'deg"><span class="casePhoto">'+image(t)+'</span><span class="caseName">'+esc(t.name)+(focus!==-1?' · '+packing(t.name,t.qty):'')+'</span><strong class="'+(t.verified?'ok':'')+'">'+(t.verified?'✓':'≈')+t.qty+'</strong></button>').join('')+(a.length?'':'<span class="caseEmpty">Keine Sichtung</span>')+'</div></div><i class="latch"></i><i class="latch end"></i><span class="caseSerial">XPL　/　'+codes[i]+'</span></section>'
+  }).join('')+(focus===-1?'<section class="caseScope" aria-label="Behälter"><h2>Spezialkisten <small>Modellansicht</small></h2>'+sections.map(key=>'<button class="proxyBay caseShortcut" data-bin="'+esc(key)+'">'+caseImage(key)+'<span>'+esc(key)+'</span></button>').join('')+'</section>':'');
   q('#caseLegend').textContent=(area?'Scan '+new Date(area.at*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'Sichtungen')+'　·　≈ geschätzt　 ✓ bestätigt　·　Nach Verwendung gruppiert';
   q('#caseCoverage').textContent=warnings||((area?.gaps||0)+' unsichere Übergänge　·　Erfassung prüfen ↗');
   if(snapshot.profile){
@@ -57,12 +77,18 @@ function fieldCases(root,editQuantity){
  }
  root.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.id==='caseLibrary'){catalog();return}
+  if(b.dataset.bin){openContainer(b.dataset.bin);return}
   if(b.dataset.case!=null){if(focus!==-1){overview();return}focus=+b.dataset.case;paint();q('[data-case="'+b.dataset.case+'"]')?.focus({preventScroll:true});return}
   if(b.id==='caseExtra'){extraOnly=!extraOnly;b.classList.toggle('on',extraOnly);b.setAttribute('aria-pressed',String(extraOnly));highlight();return}
+  if(b.dataset.piece!=null){
+   const t=rows[+b.dataset.piece],k=shelfName(t.name);
+   if(xplCases.some(a=>a[0]===k)){openContainer(k);return}
+  }
   if(snapshot.profile && (b.id==='caseCoverage'||b.dataset.piece!=null)){
    const t=rows[+b.dataset.piece];
    dialog(title(t?esc(t.name)+' × '+t.qty:'Lokaler Testlauf',btn('close','Schließen','data-dismiss'))+
-    (t?'<div class="caseHero">'+image(t)+'</div>':'')+'<p>'+esc(labSummary(snapshot.profile))+'</p><p>Simulierte Treffer, ein Feld pro Objekt. Der Abgleich prüft Überlappungen ohne Texterkennung. Die Regale zeigen die Füllung symbolisch. Zurück über Echtbestand.</p>');
+    (t?'<div class="caseHero">'+image(t)+'</div>':'')+'<p>'+esc(labSummary(snapshot.profile))+'</p><p>Testbestand ohne Zugriff auf das Spiel. Ein simulierter Platz entspricht einem Stück. Mit „Test beenden“ kehrst du zum echten Lager zurück.</p>');
    return
   }
   if(b.id==='caseCoverage'){

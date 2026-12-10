@@ -121,3 +121,38 @@
 @media(max-width:950px){#stockEnvironment span,#stockEnvironment.simulation label,#stockEnvironment.simulation:before{display:none}#stockEnvironment{padding:0 .6rem;gap:.5rem}#stockEnvironment.simulation select{margin-left:auto}}
 @media(max-width:580px){#stockEnvironment strong{font-size:.84rem}#stockEnvironment.simulation strong{font-size:0}#stockEnvironment.simulation strong:before{content:'TEST';font-size:.95rem}#stockEnvironment :is(select,button){padding:0 .25rem;font-size:.74rem}}
 .medThumb{width:3.15em;height:2.6em;vertical-align:middle;object-fit:contain;margin-right:.45em;filter:drop-shadow(0 3px 3px #0009)}
+
+.roomStage{container-type:inline-size}
+@container(max-width:1100px){.roomStage .walk{bottom:4.2em;flex-wrap:wrap;justify-content:flex-end;max-width:95%}.roomStage .roomShelves{max-width:95%;flex-wrap:wrap}}
+@container(max-width:550px){.roomStage .walk{bottom:7.5em}.roomStage button{font-size:.76rem}}
+
+.binGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.65rem}
+.binItem{display:grid;gap:.24rem;padding:.65rem;border:1px solid #3c5260;background:#12212a;border-radius:.5rem}.binItem small{color:#92b8be}.binItem img{width:100%;height:6rem;object-fit:contain}
+
+@container(max-width:1550px){.roomStage .walk{bottom:4.6em;max-width:96%;flex-wrap:wrap;justify-content:flex-end}}
+@container(max-width:670px){.roomStage .walk{bottom:7.8em;gap:.22em}.roomStage .walk button{padding:.32em .45em}.roomStage .roomGuide{font-size:.72rem}}
+
+/* Storage catalogue and recessed trays */
+.caseScope .caseShortcut{min-width:0;min-height:0;width:100%;height:100%;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;padding:.28rem .14rem;gap:.12rem;border-radius:2px}
+.caseShortcut img,.boxCard img,.binHeader img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 .4rem .3rem #0009)}
+.caseShortcut span{font-size:clamp(.6rem,.8vw,.8rem);max-width:100%;text-overflow:ellipsis;overflow:hidden}
+.caseShortcut:hover,.boxCard:hover,.boxCard:focus-visible{border-color:var(--mint);background-color:#29413e}
+.boxLibrary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9.8rem,100%),1fr));gap:.6rem;max-height:68vh;overflow:auto;padding:.35rem}
+.boxLibrary .boxCard{display:grid;grid-template-rows:auto 6.2rem auto auto;gap:.28rem;min-width:0;position:relative;text-align:left;white-space:normal;padding:.7rem;border-radius:4px;background:radial-gradient(ellipse at 50% 30%,#39443f88,transparent 71%),#151c1c;border:1px solid #49534e;border-top:2px solid var(--trim);box-shadow:inset 0 0 1.25rem #0005}
+.boxCard small{font:600 .68rem monospace;color:var(--trim);letter-spacing:.11em}
+.boxCard span{font-size:.77rem;color:#adc0bc}
+.boxCard strong{font-size:.9rem;color:#ede9dd}
+.boxLibrary .boxCard:is(:hover,:focus-visible){border-color:var(--mint);background-color:#253b39}
+.binHeader{display:flex;align-items:center;gap:1rem;background:linear-gradient(110deg,#303a35,#151f21);border:1px solid #46524e;padding:.8rem;margin:.75rem 0}
+.binHeader img{width:32%;height:7.5rem}.binHeader p{margin:.35rem 0;color:var(--mint)}
+.binTray{padding:.8rem;border:4px ridge #58615a;background:repeating-linear-gradient(45deg,#161b1b,#161b1b 3px,#1c2221 4px,#1c2221 6px);max-height:48vh;overflow:auto;margin-bottom:.75rem}
+.binTray .binItem{background:#121919;box-shadow:inset 0 4px 14px #000b;border:1px solid #36443f;grid-template-rows:1fr auto auto}
+.lotMark{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:1.55rem;gap:.25rem;min-height:6rem;align-content:center}
+.lotMark i{background:linear-gradient(107deg,#5b5e49 0 43%,#c7ae78 44% 55%,#797c60 56%);border:1px solid #989e7d;border-radius:2px;box-shadow:0 3px 4px #0009}
+.lotMark.loose i{border-radius:50%;width:1.18rem;height:1.18rem;transform:translateY(calc((var(--n) - 3)*1px));background:radial-gradient(circle at 30% 23%,#d1bb89,#8d764d 56%,#534227)}
+@media(prefers-reduced-motion:no-preference){
+ .boxCard img{transition:transform .25s ease}.boxCard:hover img{transform:translateY(-3px) rotate(-2deg)}
+ .binTray{animation:binReveal .32s ease-out both;transform-origin:top}
+ @keyframes binReveal{from{opacity:0;transform:translateY(-.55rem)}to{opacity:1;transform:none}}
+}
+@media(max-width:850px){.caseHead{flex-wrap:wrap}.caseModes{flex-wrap:wrap}.boxLibrary{grid-template-columns:repeat(2,minmax(0,1fr))}}

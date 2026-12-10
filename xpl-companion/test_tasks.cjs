@@ -44,3 +44,5 @@ assert.match(box.taskDisplay(combined,12),/Schraubendreher[\s\S]*Salewa/);
 assert.doesNotMatch(box.taskDisplay(combined,12),/NaN|Invalid Date/);
 assert.equal(box.questSummary({}, {taskRoster:roster,taskFacts:pair.map(r=>({...r,have:3}))},12).length,0);
 console.log('Aufgaben, Abgaben, Vorrat und kontextbezogene Hinweise OK');
+
+assert.equal(box.questSummary({taskSync:{rows:pair}},{taskRoster:{...roster,completed:{Shortage:10}}},12).length,0);

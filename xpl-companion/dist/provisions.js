@@ -1,6 +1,15 @@
 'use strict';
 // Fictional packaging, drawn locally. The two water names share one mesh.
 const provisionSpecs={
+ 'Condensed milk':['can','МОЛОКО','СГУЩЁННОЕ','380 г','#a5c9d8','#173453',.255],
+ 'Beef stew':['can','ТУШЁНКА','ГОВЯДИНА','325 г','#9c4729','#f6dfb4',.196],
+ 'Max Energy':['can','MAX','ENERGY DRINK','250 ml','#222928','#c2d64f',.423],
+ 'Hot Rod':['can','HOT ROD','ENERGY DRINK','250 ml','#8d2424','#f2e3bf',.424],
+ 'Milk':['box','МОЛОКО','ПАСТЕРИЗОВАННОЕ','1 л','#e6e1d2','#346491',.456],
+ 'Apple juice':['box','ЯБЛОКО','СОК ЯБЛОЧНЫЙ','1 л','#819b45','#f4e7c2',.45],
+ 'Pineapple juice':['box','АНАНАС','НЕКТАР','1 л','#e0a230','#3e491f',.45],
+ 'Green tea':['bottle','GREEN','ICE TEA','0.5 L','#40694c','#f6efc2',.49],
+ Tuna:['can','ТУНЕЦ','В СОБСТВЕННОМ СОКУ','185 г','#204f69','#ffe4a8',.15],
  MRE:['bag','MRE','FIELD RATION','Menu 04','#96704c','#30251b',.46],
  Iskra:['box','ИСКРА','СУТОЧНЫЙ ПАЁК','Рацион 07','#586043','#ece3b8',.39],
  Crackers:['box','CRACKERS','RYE BISCUITS','180 g','#c7aa72','#493724',.39],
@@ -42,7 +51,12 @@ function makeProvisions(T,{mesh,block,surface}){
     for(let x=416;x<488;x+=5)g.fillRect(x,102,x%3+1,110);
     g.translate(256,0);g.scale(.36,1);g.translate(-256,0)
    }
-   g.font='bold 29px monospace';g.fillText('XPL   /   07',256,66);
+   if(kind==='can'&&['Tuna','Herring','Sprats','Saury','Humpback'].includes(name)){
+    g.save();g.translate(256,54);g.fillStyle=ink;
+    g.beginPath();g.moveTo(-78,0);g.quadraticCurveTo(-15,-42,66,0);g.quadraticCurveTo(-12,38,-78,0);g.fill();
+    g.beginPath();g.moveTo(-62,0);g.lineTo(-108,-19);g.lineTo(-108,19);g.fill();
+    g.fillStyle=bg;g.beginPath();g.arc(36,-3,4,0,Math.PI*2);g.fill();g.restore()
+   }else{g.font='bold 29px monospace';g.fillText('XPL   /   07',256,66)}
    g.font='900 100px Arial';g.fillText(title,256,166,440);
    g.font='bold 31px Arial';g.fillText(sub,256,214,411);
    g.font='bold 29px monospace';g.fillText(weight,256,274,301);
@@ -55,7 +69,7 @@ function makeProvisions(T,{mesh,block,surface}){
   });
   const base=plain(bg);
   if(round){
-   const jar=kind==='jar',bottle=kind==='bottle',r=bottle?.098:jar?.131:.146;
+   const jar=kind==='jar',bottle=kind==='bottle',r=bottle?.098:jar?.131:h>.4?.095:.146;
    const body=bottle?new T.MeshStandardMaterial({color:name==='Wasser'?0x7dabb6:0x622b18,roughness:.23,metalness:.17}):jar?plain('#efe0b0'):steel;
    const points=bottle?[[0,0],[.083,0],[r,.025],[r,.32],[.091,.366],[.064,.395],[.04,.416],[.04,.47],[0,.47]]:
     [[0,0],[r,0],[r,h-(jar?.08:.01)],[r*(jar?.83:1),h-.01],[0,h-.01]];
@@ -66,11 +80,24 @@ function makeProvisions(T,{mesh,block,surface}){
     const cap=bottle?.046:.126;
     cylinder(p,base,cap,cap,.05,h-.025);
     ring(p,base,cap,h-.043);
+    for(let i=0;i<20;i++){
+     const a=i*Math.PI/10;
+     block(p,base,Math.cos(a)*cap,h-.022,Math.sin(a)*cap,.004,.034,.004,.001)
+    }
+    if(bottle){
+     ring(p,dark,.042,.431,.003);
+     ring(p,body,.066,.394,.002);
+     for(const y of [.028,.063,.097])ring(p,body,r-.003,y,.003)
+    }
     if(bottle)for(const y of [.04,.074,.108,.323,.347])ring(p,body,r-.001,y,.004)
    }else{
     ring(p,steel,r,.009);ring(p,steel,r,h-.006);ring(p,dark,r*.77,h-.009,.002);
     ring(p,steel,r*.66,h-.008,.003);
-    const tab=ringTab(p);tab.position.set(.03,h-.004,0)
+    for(let i=0;i<3;i++)ring(p,steel,r*(.42+.083*i),h-.008,.0018);
+    cylinder(p,steel,.012,.012,.005,h-.004).position.x=-.012;
+    const tab=ringTab(p);tab.position.set(.03,h-.004,0);
+    if(h>.4)tab.scale.multiplyScalar(.72);
+    else for(const y of [.019,h-.019])ring(p,steel,r+.001,y,.002)
    }
   }else if(kind==='bag'){
    // Pressed foil seams and a softly inflated, irregular silhouette.
@@ -91,7 +118,12 @@ function makeProvisions(T,{mesh,block,surface}){
    block(p,base,0,h/2,0,w,h,d,.012);
    mesh(p,new T.PlaneGeometry(w-.012,h-.018),label,0,h/2,d/2+.001);
    block(p,base,0,h-.008,0,w+.006,.016,d+.004,.004);
-   block(p,plain(ink),0,h+.001,0,w*.88,.002,.006,.0005)
+   block(p,plain(ink),0,h+.001,0,w*.88,.002,.006,.0005);
+   if(h>.42){
+    const cap=cylinder(p,plain(ink),.031,.033,.024,h+.013);
+    cap.position.x=.083;cap.position.z=.029;
+    block(p,base,0,h+.009,-.038,w*.92,.012,.014)
+   }
   }
   p.userData.height=h;models.set(name,p)
  }

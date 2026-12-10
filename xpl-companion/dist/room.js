@@ -1,13 +1,12 @@
 'use strict';
 // Metres, Y up. Static batches and on-demand rendering keep the game GPU free at rest.
-function createStockRoom(host,openShelf){
+function createStockRoom(host,openShelf,openContainer){
  const T=window.THREE,canvas=host.querySelector('canvas');
  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(55,1,.045,35);
  scene.background=new T.Color(0x171d1d);scene.fog=new T.FogExp2(0x1d2829,.034);
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
- let slot=null;const stockParts=[],hiddenMatrix=new T.Matrix4().makeScale(0,0,0);
  const V=(...a)=>new T.Vector3(...a),mats=new Map(),batches=new Map(),targets=[],badges=[];
  let seed=391;const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
  function texture(kind){
@@ -30,7 +29,7 @@ function createStockRoom(host,openShelf){
   if(!mats.has(key))mats.set(key,kind==='lit'?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.83,map:kind==='wood'?grain:kind==='stone'?stone:null}));
   if(!batches.has(key))batches.set(key,{geo,mat:mats.get(key),items:[]});
   const obj=new T.Object3D();obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.y=rot;
-  obj.userData.slot=slot;parent.add(obj);batches.get(key).items.push(obj);return obj
+  parent.add(obj);batches.get(key).items.push(obj);return obj
  }
  const box=(...a)=>shape(scene,...a);
  function cylinder(p,x,y,z,r,h,col,axis='y'){
@@ -40,7 +39,7 @@ function createStockRoom(host,openShelf){
  function sign(p,str,x,y,z,w,h,bg,ink,size=72){
   const c=document.createElement('canvas');c.width=768;c.height=Math.max(64,Math.round(768*h/w));
   const g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,c.width,c.height);
-  g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle';g.font='bold '+Math.min(size,c.height*.78)+'px "Segoe Print","Comic Sans MS",cursive';
+  g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle';g.font='bold '+Math.min(size,c.height*.78)+'px "Bahnschrift","Arial",sans-serif';
   for(let i=0;i<4200;i++){g.fillStyle=rnd()<.5?'#28160424':'#fff4d42a';g.fillRect(rnd()*768,rnd()*c.height,rnd()*12,1)}
   g.fillStyle=ink;g.fillText(str,384,c.height*.52,685);
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
@@ -151,7 +150,6 @@ function createStockRoom(host,openShelf){
   }
  }
 
- const palette=[0xb19a69,0x58664a,0x817862,0x9c653e,0x5b7377,0x4a5453];
  function crate(p,x,y,z,w,h,d,col){
   const b=(...a)=>shape(p,...a);
   b(x,y+h/2,z,w,h,d,col,'wood');b(x,y+h*.83,z,w+.025,.055,d+.025,0x353d39);
@@ -159,17 +157,27 @@ function createStockRoom(host,openShelf){
   b(x,y+h*.55,z+d/2+.01,w*.26,h*.2,.018,0xc8b78f)
  }
  const medical=typeof makeMedicalStock==='function'?makeMedicalStock(T,renderer):new Map();
- const display=[],foodSlots=[];
+ const display=[],foodSlots=[],shelfSlots=[foodSlots,[],[],[]];
  let foodStamp='';
  function stockFood(quantities){
   if(!foodSlots.length)return;
   const layout=provisionLayout(quantities),stamp=layout.join('|');
   if(stamp===foodStamp)return;
   foodStamp=stamp;
+  const stacks=[];
+  for(const name of layout){
+   const last=stacks.at(-1),model=medical.get(name);
+   if(!model)continue;
+   const height=model.userData.height+.009;
+   if(last?.name===name&&provisionSpecs[name][0]==='can'&&(last.count+1)*height<=.50)last.count++;
+   else stacks.push({name,count:1,height})
+  }
   foodSlots.forEach((slot,i)=>{
-   if(slot.userData.kind===layout[i])return;
-   slot.clear();slot.userData.kind=layout[i];
-   if(layout[i])slot.add(medical.get(layout[i]).clone())
+   slot.clear();const stack=stacks[i];if(!stack)return;
+   for(let j=0;j<stack.count;j++){
+    const obj=medical.get(stack.name).clone();obj.position.y=j*stack.height;
+    obj.rotation.y=.12*Math.sin(i*1.83+j*3);slot.add(obj)
+   }
   })
  }
  function rack(i,x,z,angle,w){
@@ -201,36 +209,17 @@ function createStockRoom(host,openShelf){
     }
     continue
    }
-   if(i===1&&medical.size){
-    const name=['Bandage','AI-2','CMS','Bandage'][n],model=medical.get(name);
-    const count=n===0?5:4;
+   if(i>0){
+    const count=i===3?4:5;
     for(let k=0;k<count;k++){
-     const item=model.clone();
-     item.position.set((k-(count-1)/2)*(name==='Bandage'?.46:.61),y+.045,.14+.044*Math.sin(k*13+n));
-     item.rotation.y=.18+Math.sin(k*17+n)*.16;
-     item.visible=false;p.add(item);display.push({item,name,index:k+(n===3?5:0)})
+     const holder=new T.Group();
+     holder.position.set((k-(count-1)/2)*(i===3?.64:.538),y+.045,.115+.025*Math.cos(k*11+n));
+     holder.rotation.y=.065*Math.sin(k*7+n);
+     p.add(holder);shelfSlots[i].push(holder)
     }
-    continue
-   }
-   const count=i===3?2:n===0?3:i===0?8:4,step=(w-.17)/count;
-   for(let j=0;j<count;j++){
-    slot={rack:i,level:(j*4+n)/(count*4)};
-    const xx=(j-(count-1)/2)*step,yy=y+.047,zz=.04+rnd()*.13,h=.28+rnd()*.19,col=palette[Math.floor(rnd()*palette.length)];
-    if(i===0&&n>0){
-     const r=step*.35;cylinder(p,xx,yy+h*.43,zz,r,h*.86,col);
-     cylinder(p,xx,yy+h*.43,zz,r+.004,h*.39,[0xa54b2d,0xc7b97e,0x3f706b][j%3]);
-     cylinder(p,xx,yy+h*.86,zz,r+.006,.025,0xbcb8a0)
-    }else if(i===1&&n>0){
-     b(xx,yy+h/2,zz,step*.85,h,.37,j%2?0x9d4232:0xc3ba9f);
-     b(xx,yy+h/2,zz+.19,.15,.045,.008,0xf6e9ce);b(xx,yy+h/2,zz+.19,.045,.15,.008,0xf6e9ce)
-    }else if(i===3&&n>0){
-     b(xx,yy+.2,zz,step*.64,.4,.35,col);b(xx,yy+.17,zz+.19,step*.47,.23,.13,0x444e43);
-     for(const a of [-1,1])b(xx+a*step*.21,yy+.22,zz+.26,.036,.38,.028,0x242e29)
-    }else crate(p,xx,yy,zz,step*.91,h,.46,col);
-    slot=null
    }
   }
-  b(0,2.48,0,w+.08,.076,.88,timber?0x876944:0x61665c,timber?'wood':'stone');
+    b(0,2.48,0,w+.08,.076,.88,timber?0x876944:0x61665c,timber?'wood':'stone');
   if(timber){
    b(0,1.29,-.39,.113,3.55,.055,0x664a31,'wood').rotation.z=-.88;
    b(-.53,2.66,-.08,.76,.29,.51,0x836744,'wood');
@@ -251,9 +240,37 @@ function createStockRoom(host,openShelf){
   crate(scene,side*2.11,0,-1.72,1.03,.53,.73,0x64654a);
   if(side>0)crate(scene,side*2.16,.55,-1.72,.83,.37,.61,0x947451)
  }
+ let inspect=null;
+ function arrangeCases(quantities){
+  const kinds=typeof xplCases==='undefined'?[]:xplCases.map(a=>a[0]).filter(k=>medical.has(k)&&quantities[k]>0);
+  const plan=[];
+  for(let n=0;n<18&&plan.length<18;n++)for(const k of kinds)if(n<quantities[k]&&plan.length<18)plan.push(k);
+  if(display.map(x=>x.name).join('|')===plan.join('|'))return;
+  inspect=null;
+  for(const {item,proxy} of display){
+   scene.remove(item);targets.splice(targets.indexOf(proxy),1);proxy.geometry.dispose();proxy.material.dispose()
+  }
+  display.length=0;
+  plan.forEach((name,i)=>{
+   const item=medical.get(name).clone(),side=i%2?1:-1,row=Math.floor(i/2);
+   const [w,h,d]=item.userData.dimensions;
+   const scale=Math.min(1.38,.86/w);
+   item.position.set(side*1.03,.012,1.14-row*1.09);
+   item.rotation.y=-side*(.42+.08*(i%3));item.scale.setScalar(scale);
+   const proxy=new T.Mesh(new T.BoxGeometry(w+.02,h+.06,d+.025),new T.MeshBasicMaterial({visible:false}));
+   proxy.position.y=(h+.06)/2;proxy.userData.idx=name;proxy.userData.owner=item;
+   item.add(proxy);scene.add(item);targets.push(proxy);display.push({item,name,proxy})
+  })
+ }
+ function inspectCase(item){
+  if(inspect)return;
+  const name=item.userData.idx,lid=item.userData.owner.getObjectByName('lid');
+  if(!lid||reduced.matches){openContainer(name);return}
+  inspect={name,lid,start:performance.now(),shown:false};request()
+ }
  for(const [id,{geo,mat,items}] of batches){
   const batch=new T.InstancedMesh(geo,mat,items.length);
-  items.forEach((o,i)=>{o.updateWorldMatrix(true,false);batch.setMatrixAt(i,o.matrixWorld);if(o.userData.slot)stockParts.push({batch,i,o,...o.userData.slot})});
+  items.forEach((o,i)=>{o.updateWorldMatrix(true,false);batch.setMatrixAt(i,o.matrixWorld);});
   batch.castShadow=!mat.isMeshBasicMaterial;batch.receiveShadow=true;scene.add(batch)
  }
  const ray=new T.Raycaster(),mouse=new T.Vector2(),clamp=T.MathUtils.clamp;
@@ -261,6 +278,12 @@ function createStockRoom(host,openShelf){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  function render(){
   raf=0;if(dead||!canvas.clientWidth)return;
+  if(inspect){
+   const t=Math.max(0,performance.now()-inspect.start),a=Math.min(1,t/390,Math.max(0,(1090-t)/340));
+   inspect.lid.rotation.x=-1.52*a*a*(3-2*a);
+   if(t>=390&&!inspect.shown){inspect.shown=true;openContainer(inspect.name)}
+   if(t>=1090)inspect=null;else request()
+  }
   if(tween){
    const a=Math.min(1,(performance.now()-tween.t)/460),k=1-(1-a)**3;
    [yaw,pitch,z]=tween.from.map((v,i)=>v+(tween.to[i]-v)*k);if(a>=1)tween=null;else request()
@@ -280,37 +303,50 @@ function createStockRoom(host,openShelf){
  }
  function pick(e){
   const r=canvas.getBoundingClientRect();mouse.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);
-  ray.setFromCamera(mouse,cam);return ray.intersectObjects(targets,false)[0]?.object.userData.idx
+  ray.setFromCamera(mouse,cam);return ray.intersectObjects(targets.filter(x=>!x.userData.owner||x.userData.owner.visible),false)[0]?.object
  }
  canvas.onpointerdown=e=>{if(e.button!==0)return;canvas.focus({preventScroll:true});tween=null;drag=[e.clientX,e.clientY,yaw,pitch];canvas.setPointerCapture(e.pointerId)};
  canvas.onpointermove=e=>{
   if(!drag){canvas.style.cursor=pick(e)==null?'grab':'pointer';return}
   canvas.style.cursor='grabbing';yaw=clamp(drag[2]+(e.clientX-drag[0])*.004,-1.65,1.65);pitch=clamp(drag[3]+(e.clientY-drag[1])*.003,-.63,.48);request()
  };
- canvas.onpointerup=e=>{if(!drag)return;const click=Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5;drag=null;if(click){const i=pick(e);if(i!=null)openShelf(i)}};
+ canvas.onpointerup=e=>{if(!drag)return;const click=Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5;drag=null;if(click){const hit=pick(e);if(hit?.userData.owner)inspectCase(hit);else if(hit)openShelf(hit.userData.idx)}};
  canvas.onlostpointercapture=canvas.onpointercancel=()=>{drag=null};
  canvas.addEventListener('wheel',e=>{if(e.ctrlKey)return;e.preventDefault();move(yaw,pitch,(tween?.to[2]??z)+Math.sign(e.deltaY)*.55)},{passive:false});
  function action(a){
-  if(a==='home')move(0,-.065,entry);
+  if(a==='food')move(1.37,-.47,1.34);
+  else if(a==='med')move(-1.33,-.18,.88);
+  else if(a==='boxes')move(0,-.48,3.54);
+  else if(a==='tools')move(1.37,-.43,-3.05);
+  else if(a==='bags')move(-1.36,-.43,-4.08);
+  else if(a==='home')move(0,-.065,entry);
   else if(a==='left'||a==='right')move(yaw+(a==='left'?.48:-.48),pitch,z);
   else move(yaw,pitch,z+(a==='in'?-1.28:1.28))
  }
  canvas.onkeydown=e=>{const a={ArrowUp:'in',ArrowDown:'out',ArrowLeft:'left',ArrowRight:'right',Home:'home',Escape:'home'}[e.key];if(a){e.preventDefault();action(a)}};
  host.onclick=e=>{const b=e.target.closest('[data-walk]');if(b)action(b.dataset.walk)};
- let previous='',wasTest=false;
- return {sync(counts,fill=null,quantities={}){
-  const stamp=JSON.stringify([counts,fill,quantities]);
+ let previous='';
+ return {sync(counts,quantities={}){
+  const stamp=JSON.stringify([counts,quantities]);
   if(previous===stamp)return;
   stockFood(quantities);
-  for(const {item,name,index} of display)item.visible=index<(quantities[name]||0);
-  if(fill||wasTest||display.length)renderer.shadowMap.needsUpdate=true;
-  wasTest=!!fill;
-  previous=stamp;
-  for(const {batch,i,o,rack,level} of stockParts){
-   batch.setMatrixAt(i,!fill||level<Math.min(1,fill[rack]*4)?o.matrixWorld:hiddenMatrix);
-   batch.instanceMatrix.needsUpdate=true;
-   batch.boundingSphere=null
+  for(let rack=1;rack<4;rack++){
+   const slots=shelfSlots[rack],plan=rackPlan(quantities,rack,slots.length);
+   const capacity=rack===3?4:5;
+   if(plan.length<=capacity*2)plan.unshift(...new Array(capacity).fill(null));
+   slots.forEach((slot,i)=>{
+    const name=plan[i];if(name===slot.userData.article)return;
+    slot.clear();slot.userData.article=name;
+    if(name&&medical.has(name))slot.add(medical.get(name).clone())
+   })
   }
+  arrangeCases(quantities);
+  renderer.shadowMap.needsUpdate=true;
+
+  const visible=shelfSlots.flat().reduce((s,slot)=>s+slot.children.length,0)+display.filter(x=>x.item.visible).length;
+  const total=Object.values(quantities).reduce((s,n)=>s+n,0);
+  host.querySelector('.roomGuide').textContent=visible+' von '+total+' Stück im Raum'+(total>visible?' · '+(total-visible)+' weitere in der Liste':'')+' · Ziehen zum Umsehen';
+  previous=stamp;
   for(const {i,tag} of badges){const hit=counts[i];tag.material.opacity=hit===0?.32:1;
    const b=host.querySelector('[data-shelf="'+i+'"]');b.querySelector('b').textContent=hit;b.disabled=!hit}
   request()

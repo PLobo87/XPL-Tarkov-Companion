@@ -41,3 +41,14 @@ Die Skripte verwenden Testdaten und simulierte Eingaben. Für die beiden JavaScr
 ## Grenzen der Prüfung
 
 Die lokale Entwicklungsversion nutzt zusätzliche, getrennt lizenzierte Daten und teilweise vorinstallierte Abhängigkeiten. Der dokumentierte Build ist kein Nachweis der Bytegleichheit mit bereits installierten EXE-Dateien. Der ältere C#-Compiler kann beispielsweise Zeitstempel einbetten. Die SHA-256-Prüfsumme des Quellarchivs dient der Integritätsprüfung. Sie ist keine digitale Signatur.
+
+## Alpha prüfen
+
+Im Ordner `xpl-companion` mit aktivierter virtueller Umgebung unter Windows ausführen.
+
+```powershell
+python -B -X utf8 -m unittest discover
+Get-ChildItem test*.cjs | ForEach-Object { node $_.FullName; if ($LASTEXITCODE) { throw $_.Name } }
+```
+
+Die Kartenliste und die optionalen Spielbildkataloge sind im öffentlichen Quellstand leer. Die Tests verwenden dafür Beispieldaten. Die Skripte in `tools/update_*.py` laden öffentliche Kataloge bei Bedarf separat. Rechte und Nutzungsbedingungen der Datenquellen vor der Weitergabe prüfen.

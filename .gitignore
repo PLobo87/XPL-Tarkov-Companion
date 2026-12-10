@@ -1,6 +1,7 @@
 /*
 !/.gitignore
 !/README.md
+!/CHANGELOG.md
 !/xpl-companion/
 !/xpl-relay/
 /xpl-companion/data/
@@ -8,6 +9,8 @@
 /xpl-companion/tools/mapwork/
 /xpl-companion/tools/raid_dec07.py
 /xpl-companion/dist/*.json
+!/xpl-companion/dist/gear-labels.json
+!/xpl-companion/dist/hideout.json
 !/xpl-companion/dist/bestand.example.json
 !/xpl-companion/dist/loot.json
 !/xpl-companion/dist/reserve.json

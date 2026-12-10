@@ -1,0 +1,28 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const state=new Map(),storage={getItem:k=>state.get(k),setItem:(k,v)=>state.set(k,v)};
+const ctx={isDev:()=>true,localStorage:storage};
+const rows=vm.runInNewContext(fs.readFileSync(__dirname+'/dist/worklist.js','utf8')+';workRows()',ctx);
+assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
+assert.equal(new Set(rows.map(r=>r.group)).size,7);
+assert.ok(rows.every(r=>r.label&&r.place&&[0,1,2,3,4].includes(r.base)));
+const area={value:''},filter={value:''},find={value:''},body={querySelector:()=>null},stats={},progress={};
+const els={'input':find,'#workBody':body,'#workCount':stats,progress,'#workClose':{}};
+ctx.document={body:{append(){}},createElement:()=>({setAttribute(){},querySelector:k=>els[k],querySelectorAll:()=>[area,filter],showModal(){}})};
+ctx.openWork();
+assert.ok(stats.textContent.startsWith(rows.length+' Treffer'));
+const old=progress.value;
+body.onchange({target:{dataset:{id:'start-fresh'},checked:true,type:'checkbox',tagName:'INPUT'}});
+ctx.openWork();assert.equal(progress.value,old+1);
+area.value='art';find.value='Thunfisch';find.oninput();assert.ok(stats.textContent.startsWith('1 Treffer'));
+filter.value='todo';filter.oninput();assert.ok(stats.textContent.startsWith('0 Treffer'));
+assert.deepEqual([...state.keys()],['xpl.work.v1']);console.log('Auftragsliste OK');
+
+let note;
+ctx.document.getElementById=()=>null;
+ctx.document.body.append=node=>{note=node};
+ctx.isDev=()=>false;ctx.openConcept();assert.equal(note,undefined);
+ctx.isDev=()=>true;ctx.openConcept();
+for(const label of ['Purist','Companion','Assistenz','Entwurf'.toUpperCase()])assert.ok(note.innerHTML.includes(label));
+assert.equal(note.innerHTML.match(/https:\/\/www.reddit.com/g).length,3);
+assert.deepEqual([...state.keys()],['xpl.work.v1']);

@@ -5,11 +5,17 @@ function syncPage(){
  const labels={checking:'Wird geprüft …',off:'Aus',starting:'Startet …',running:'Läuft',missing:'Nicht installiert',error:'Status unbekannt',offline:'Companion-Dienst neu starten'};
  let data={},busy=false,writing=false,tab=book.syncRequest||book.syncLast?'manual':'auto';
  show(head('Tarkov  /  Lokale Bilderkennung','Sync','<button data-go="lager">'+ico('lager')+'Zum Lager</button><button id="seeOCR">'+ico('search')+'Erkennung</button>')+
- `<section class="syncMission">
+ `<section class="card" style="grid-column:1/-1"><div class="sectionHead"><h2 id="prepTitle">Ausrüstungscheck</h2><button role="switch" id="f9External" aria-checked="${!!book.f9External}">F9-Auswahl im Companion öffnen</button></div><p class="hint">Aus für einen Monitor · Ein für die Haupt-App auf dem zweiten Bildschirm</p><div id="prepRows" class="tools" style="flex-wrap:wrap"></div></section><div id="syncStation"></div>
+ <section class="card" style="grid-column:1/-1"><div class="sectionHead" style="flex-wrap:wrap;gap:12px">
+ <div><h2>Hintergrunddienste</h2><span id="serviceInfo" role="status"></span></div>
+ <div class="tools"><button id="relayToggle" role="switch" aria-checked="false" disabled>Relay · Aus</button><button id="serviceStart"  class="primary">Relay und Bruno starten</button><button id="servicePrefs">Bruno einstellen</button></div></div><p class="hint">Relay erlaubt Klicks und Scrollen nur für einzeln gestartete Durchläufe. Esc oder eigene Mausbewegungen stoppen den Lauf. Die Bilderkennung bleibt unabhängig.</p></section>
+ <section class="card hideoutBox"  id="hideoutPanel"></section>
+ <section class="syncMission">
     <div class="missionTop">
       <div class="missionHeading"><span class="missionMark">${ico('plan')}</span><div><h2>Aufgaben abgleichen</h2><div id="taskStatus" role="status"></div></div></div>
       <div class="tools"><button id="taskStart" class="primary">${ico('refresh')} Abgleich starten</button><button id="taskFinish" hidden>Abgleich beenden</button><button data-go="supplies">${ico('search')} Fundliste</button></div>
     </div>
+    <div class="missionHeading" style="padding:1rem 1.4rem;flex-wrap:wrap"><button id="taskWalk" class="primary">Mit Relay alle drei Reiter lesen</button><div><strong id="walkStatus" role="status"></strong><small style="display:block;color:var(--muted);margin-top:.3em">Character → Tasks · Suchfeld leer lassen · Maus ruhen lassen · Esc zum Stoppen</small></div></div>
     <details id="taskRoster" hidden></details>
     <div id="questNeeds" aria-live="polite"></div>
     <details class="syncHelp"><summary>So geht’s</summary><p>Öffne „Tasks“ bei einem Händler in Tarkov. Lass jede aktive Aufgabe etwa eine Sekunde sichtbar. Der Companion liest die Ziele lokal und ergänzt deine Fundliste. FiR bedeutet „im Raid gefunden“. Der Durchlauf endet nach 30 Minuten oder wenn du ihn beendest.</p></details>
@@ -38,6 +44,9 @@ function syncPage(){
   finally{writing=false;if(seq===uiSeq)draw()}
  }
  function draw(){
+  drawServices();
+  drawHideout(data,write,writing);
+  showSyncState(data);
   const live=Date.now()/1000-data.updated<16,reg=data.stockSync||{},manual=reg.manual?.id===(book.syncRequest||book.syncLast)?reg.manual?.areas||{}:{};
   const run=data.wheel?.id===(book.relayRun||book.syncLast)&&(book.relayRun||book.syncLast)?data.wheel:null;
   $('#wheelInfo').textContent=run?'Relay · '+run.message+' · '+run.steps+' Schritte':book.relayRun?'Relay angefordert · Gear öffnen':'';
@@ -53,11 +62,15 @@ function syncPage(){
   $('#taskStart').hidden=taskOn;$('#taskFinish').hidden=!taskOn;
   $('#taskStart').disabled=writing||!!active()||!live||!data.taskReader||!!data.inRaid;
   $('#taskFinish').disabled=writing;
-  $('#wheelStart').disabled=taskOn||!!active()||writing||relay!=='running';
+  const walk=data.walk?.id===book.taskWalk?data.walk:null;
+  $('#taskWalk').disabled=relay!=='running'||writing||!!active()||!live||!data.walkReader||!!data.inRaid||!!walk?.running||!!data.wheel?.running;
+  $('#walkStatus').textContent=walk?.message||'';
+  if(walk?.running)$('#taskStatus').textContent='Relay · '+walk.message;
+  $('#wheelStart').disabled=taskOn||!!active()||writing||relay!=='running'||!live||!!data.inRaid;
   const on=active(),auto=book.syncAuto!==false;
   $('#syncOnce').textContent=on?'Durchlauf aktiv':book.syncLast||book.syncRequest?'Erneut abgleichen':'Erstabgleich starten';
-  $('#syncOnce').disabled=taskOn||!!on||writing;$('#syncFinish').hidden=!on;
-  $('#syncAuto').textContent=auto?'Hintergrund an · pausieren':'Hintergrund einschalten';
+  $('#syncOnce').disabled=taskOn||!!on||writing||!live||!!data.inRaid;$('#syncFinish').hidden=!on;
+  $('#syncAuto').textContent=auto?'Inventar automatisch · An':'Inventar automatisch · Aus';$('#syncAuto').setAttribute('role','switch');$('#syncAuto').setAttribute('aria-checked',String(auto));
   $('#syncAuto').setAttribute('aria-pressed',String(auto));$('#ocrResume').hidden=!book.sightPaused;
   $('#watchInfo').textContent=book.sightPaused?'OCR pausiert':live?data.state:'OCR nicht verbunden';
   $('#sweepInfo').textContent=Object.entries(manual).map(([area,o])=>area+' · '+o.frames+' Ansichten · '+o.gaps+' Lücken · '+date(o.at)).join(' / ')||(on?'Warte auf sichtbares Lager · maximal 30 Minuten':book.syncRequest?'Durchlauf beendet · Zeitlimit':'Bereit für einen neuen Durchlauf');
@@ -82,29 +95,111 @@ function syncPage(){
    }
   };
  }
- async function refreshRelay(start=false){
+ async function refreshRelay(start=false,stop=false){
   if(launching)return;
   const version=++relayVersion;
-  if(start){launching=true;relay='starting';draw()}
+  if(start||stop){launching=true;if(start)relay='starting';draw()}
   try{
-   const result=await api(start?'relay/start':'relay',start?{}:undefined);
+   const result=await api(stop?'relay/stop':start?'relay/start':'relay',start||stop?{}:undefined);
    if(version===relayVersion)relay=result.state;
-   if(start&&relay==='error')toast('Relay konnte nicht gestartet werden.');
+   if((start||stop)&&relay==='error')toast('Relay-Status unklar. Bitte erneut prüfen.');
   }catch{if(version===relayVersion)relay='offline'}
-  finally{if(start)launching=false;if(seq===uiSeq&&version===relayVersion)draw()}
+  finally{if(start||stop)launching=false;if(seq===uiSeq&&version===relayVersion)draw()}
  }
  let relayVersion=0;
+ let orb=null,startingServices=false,orbVersion=0;
+ function drawServices(){
+  if(seq!==uiSeq)return;
+  const btn=$('#serviceStart'),on=orb?.drone,live=on&&orb.running===true;
+  const state=!orb?'Status unbekannt':!on?'Aus':orb.running===false?'Gestoppt':orb.status?.ok===false?'Taste belegt':(live?'Läuft':'Aktiviert')+' · '+orb.key;
+  const toggle=$('#relayToggle');
+  toggle.disabled=startingServices||launching||!['off','running'].includes(relay);
+  toggle.setAttribute('aria-checked',String(relay==='running'));
+  toggle.textContent='Relay · '+(relay==='running'?'Ein':labels[relay]);
+  $('#serviceInfo').textContent='Relay · '+labels[relay]+'   /   Bruno · '+state;
+  btn.disabled=startingServices||launching||relay==='starting'||relay==='checking'||(relay==='running'&&live);
+  btn.textContent=startingServices||launching||relay==='starting'?'Bitte warten …':relay==='running'?(live?'Beide laufen':on?'Bruno erneut anfordern':'Bruno starten'):live?'Relay starten':'Relay und Bruno starten';
+ }
+ async function refreshOrb(start=false){
+  const version=++orbVersion;
+  try{
+   const result=await api('profiles',start?{drone:true}:undefined);
+   if(version===orbVersion)orb=result;
+  }catch{if(version===orbVersion)orb=null;if(start)toast('Bruno konnte nicht starten. Profil prüfen.')}
+  drawServices();
+ }
+ $('#relayToggle').onclick=async()=>{
+  if(launching||startingServices)return;
+  const stop=relay==='running';
+  startingServices=true;drawServices();
+  try{
+   await refreshRelay(!stop,stop);
+   if(stop&&relay==='off'&&seq===uiSeq){
+    const patch={};
+    if(book.taskWalk){patch.taskWalk='';if(book.taskRequest===book.taskWalk)patch.taskRequest=''}
+    if(book.relayRun){patch.relayRun='';if(book.syncRequest===book.relayRun)patch.syncRequest=''}
+    if(Object.keys(patch).length)await write(patch);
+   }
+  }finally{startingServices=false;if(seq===uiSeq)draw()}
+ };
+ $('#servicePrefs').onclick=openProfiles;
+ $('#serviceStart').onclick=async()=>{
+  if(startingServices)return;
+  startingServices=true;drawServices();
+  try{await Promise.all([refreshRelay(relay!=='running'),refreshOrb(!orb?.running||!orb?.drone)])}
+  finally{startingServices=false;drawServices()}
+ };
  $('#relayOpen').onclick=()=>refreshRelay(true);
+ const ext=$('#f9External');
+ ext.onclick=async()=>{
+  ext.disabled=true;
+  try{await saveSettings({f9External:!book.f9External});ext.setAttribute('aria-checked',String(!!book.f9External))}
+  catch(e){toast(e.message)}finally{ext.disabled=false}
+ };
+ function prepView(){
+  if(seq!==uiSeq)return;
+  const p=data.preparation,age=Date.now()/1000-(p?.at||0),out=$('#prepRows');
+  $('#prepTitle').textContent=data.inRaid?'Ausstieg · im Raid gelesen':'Ausrüstungscheck';
+  if(data.inRaid){out.textContent=data.raidExits?.join('  ·  ')||'Noch keine Ausgänge gelesen. Zweimal O in Tarkov drücken.';return}
+  if(book.sightPaused||!(age>=0&&age<90)||!Object.keys(p?.checks||{}).length){out.textContent=book.sightPaused?'Scan pausiert':'Öffne in Tarkov deine Ausrüstung. Nur sichtbare Gegenstände können bestätigt werden.';return}
+  const image=v=>{
+   const src=v&&(window.gearIcons?.[v]||window.sightingIcons?.[v]);
+   return typeof src==='string'&&src.startsWith('data:image/webp;base64,')?'<img alt="" width="32" height="32" style="object-fit:contain;vertical-align:middle;margin-right:8px" src="'+esc(src)+'">':'';
+  };
+  out.innerHTML=Object.entries(p.checks).map(([k,v])=>'<span style="padding:8px 12px;background:#142229;border-left:3px solid '+(v?'#6de7c9':'#e9bc6a')+'">'+image(v)+esc(k)+' · '+esc(v||'nicht erkannt')+'</span>').join('')+'<small>Letzte Sichtung '+new Date(p.at*1000).toLocaleTimeString('de-DE')+' · Nicht erkannt kann auch verdeckt sein.</small>';
+ }
  $('#seeOCR').onclick=()=>$('#sightChip').click();
  $('#syncTabs').onclick=e=>{const b=e.target.closest('[data-synctab]');if(b){tab=b.dataset.synctab;draw()}};
  $('#taskStart').onclick=()=>write({taskRequest:String(Date.now()),sightPaused:false,syncRequest:'',relayRun:''});
- $('#taskFinish').onclick=()=>write({taskRequest:''});
+ $('#taskFinish').onclick=()=>write({taskRequest:'',taskWalk:''});
+ $('#taskWalk').onclick=async()=>{
+  if(relay!=='running')return;
+
+  const id=String(Date.now());
+  await write({taskWalk:id,taskRequest:id,sightPaused:false,syncRequest:'',relayRun:''});
+ };
  $('#wheelStart').onclick=()=>{const id=String(Date.now());tab='manual';write({syncRequest:id,relayRun:id,sightPaused:false})};
  $('#syncOnce').onclick=()=>{tab='manual';write({syncRequest:String(Date.now()),relayRun:'',sightPaused:false})};
  $('#syncFinish').onclick=()=>{tab='manual';write({syncLast:book.syncRequest,syncRequest:'',relayRun:''})};
  $('#syncAuto').onclick=()=>write({syncAuto:book.syncAuto===false});
  $('#ocrResume').onclick=()=>write({sightPaused:false});
- async function poll(){if(busy)return;busy=true;refreshRelay();try{const r=await fetch('/sight.json',{cache:'no-store'});if(r.ok)data=await r.json()}catch{}finally{busy=false;if(seq===uiSeq)draw()}}
- draw();poll();const timer=setInterval(poll,1500);teardown=()=>clearInterval(timer)
+ async function poll(){
+  if(busy)return;busy=true;refreshRelay();if(!startingServices)refreshOrb();
+  try{
+   const r=await fetch('/sight.json',{cache:'no-store'});if(r.ok)data=await r.json();prepView();
+   const w=data.walk;
+   if(w?.id&&w.id===book.taskWalk&&!w.running&&!writing&&seq===uiSeq){
+    if(w.at&&w.at>(book.taskRoster?.at||0)){
+     const snap=await fetch('/task-roster.json',{cache:'no-store'}).then(v=>v.json());
+     if(snap.finishedRun===w.id&&seq===uiSeq){
+      const merged=structuredClone(book);mergeTaskRoster(merged,snap);
+      await write({taskRoster:merged.taskRoster,taskFacts:merged.taskFacts,taskRequest:''});
+      $('#taskRoster').open=true;
+     }
+    }else if(book.taskRequest===w.id)await write({taskRequest:''});
+   }
+  }catch{if(data.walk?.at)toast('Aufgabenstand erneut laden')}finally{busy=false;if(seq===uiSeq)draw()}
+ }
+ mountStation();draw();poll();const timer=setInterval(poll,1500);teardown=()=>clearInterval(timer)
 }
 

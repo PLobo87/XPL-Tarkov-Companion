@@ -75,7 +75,7 @@ function drawTrail(ctx,stops,w,h,step,footprints){
 // Screenshots are selected explicitly. Keep them out of the notebook, API and exports.
 function tripImage(key,file){
  return new Promise((resolve,reject)=>{
-  const req=indexedDB.open('xpl-diary-images',1);
+  const req=indexedDB.open('xpl-diary-images'+(db.mode==='pvp'?'':'-'+db.mode),1);
   req.onupgradeneeded=()=>req.result.createObjectStore('photos');
   req.onerror=()=>reject(req.error);
   req.onsuccess=()=>{

@@ -18,8 +18,9 @@ function questSummary(data,book,now=Date.now()/1000){
  const stock=latestStock(data,book.syncStock),targets=new Map(),seen=new Set();
  // Keep the most recent reading of each objective. A turn-in and its find
  // counter describe the same items. Separate traders still need separate stock.
- const entries=[...(data.taskSync?.rows||[]),...(book.taskFacts||[])].sort((a,b)=>b.at-a.at);
+ const entries=[...(data.taskSync?.rows||[]),...(book.taskFacts||[])].sort((a,b)=>(b.observedAt??b.at)-(a.observedAt??a.at));
  for(const r of entries){
+  if(book.taskRoster?.completed?.[r.quest]&&!r.until)continue;
   if(!r.trader||!r.quest||!r.name||!['Abgabe','Fund'].includes(r.action)||
      !Number.isInteger(r.goal)||!Number.isInteger(r.have)||r.goal<1||r.have<0||r.have>r.goal)continue;
   const key=JSON.stringify([r.trader,r.quest.toLowerCase(),r.name]);
@@ -84,7 +85,7 @@ function taskHTML(items){
    const counters=[t.Abgabe,t.Fund].filter(Boolean).map(r=>r.have+'/'+r.goal+' '+(r.action==='Fund'?'gefunden':'abgegeben')).join(' · ');
    const end=t.Abgabe||t.Fund;
    const until=end.quest.toLowerCase()==='find and transfer'&&end.until-end.at<86400?' · bis '+new Date(end.until*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'';
-   return '<div class="hint">'+esc(t.trader)+' · '+esc(t.quest)+' · '+counters+(t.fir?' · FiR':'')+until+'</div>';
+   return '<div class="hint">'+esc(t.trader)+' · '+esc(t.quest)+(typeof questMeta==='function'?' '+questMeta(t).link:'')+' · '+counters+(t.fir?' · FiR':'')+until+'</div>';
   }).join('');
   return '<div class="questLine"><div><b>'+esc(it.name)+'</b>'+quests+'<div class="hint">'+esc(info.join(' · '))+'</div></div><strong>'+esc(label)+'</strong></div>';
  }).join('');
@@ -112,7 +113,7 @@ function taskDisplay(items,now){
   };
   const details=it.tasks.map(t=>{
    const r=t.Abgabe||t.Fund;
-   return '<div class="questSource"><b>'+esc(t.trader)+'</b><span>'+esc(t.quest)+'</span>'+timeFor(t)+(it.tasks.length>1?'<span>'+r.have+' / '+r.goal+'</span>':'')+'</div>';
+   return '<div class="questSource"><b>'+esc(t.trader)+'</b><span>'+esc(t.quest)+'</span>'+(typeof questMeta==='function'?questMeta(t).link:'')+timeFor(t)+(it.tasks.length>1?'<span>'+r.have+' / '+r.goal+'</span>':'')+'</div>';
   }).join('');
   return `<article class="questFeature">
     <div class="questArt"><i></i>${art}<span>XPL &nbsp;/&nbsp; ${driver?'TOOLS':'ITEM'}</span></div>
@@ -139,11 +140,12 @@ function taskRosterHTML(snapshot,now){
  if(!rows.length)return '';
  const sections=groups.map(([type,label])=>{
   const entries=rows.filter(r=>r.type===type);
-  if(!entries.length)return '';
+  if(!entries.length)return snapshot.source==='Relay'&&type==='Operational'?'<section><h3>Zeitaufgaben · 0</h3><p>Keine aktiven Zeitaufgaben</p></section>':'';
   return '<section><h3>'+label+' · '+entries.length+'</h3>'+entries.map(r=>{
    const limit=r.until?' · bis '+new Date(r.until*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'';
-   const progress=Number.isInteger(r.progress)?r.progress+' %':'Aktiv';
-   return '<div class="rosterEntry"><div><b>'+esc(r.quest)+'</b><small>'+esc([r.trader,r.map].filter(Boolean).join(' · ')+limit)+'</small></div><strong>'+esc(progress)+'</strong>'+(r.note?'<p>'+esc(r.note)+'</p>':'')+'</div>';
+   const progress=Number.isInteger(r.progress)?r.progress+' %':Number.isInteger(r.previousProgress)&&r.previousAt?'Zuletzt '+r.previousProgress+' % · '+new Date(r.previousAt*1000).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}):'Aktiv';
+   const wiki=typeof questMeta==='function'?questMeta(r):{icon:'',link:''};
+   return '<div class="rosterEntry"><div>'+wiki.icon+'<b>'+esc(r.quest)+'</b> '+wiki.link+'<small>'+esc([r.trader,r.map].filter(Boolean).join(' · ')+limit)+'</small></div><strong>'+esc(progress)+'</strong>'+(r.note?'<p>'+esc(r.note)+'</p>':'')+'</div>';
   }).join('')+'</section>';
  }).join('');
  return '<summary><b>'+rows.length+' Aufgaben im Abgleich</b> <span>Stand '+esc(dt(snapshot.at*1000,true))+'</span></summary><div class="rosterGrid">'+sections+'</div>';
@@ -158,6 +160,7 @@ function raidTaskHint(data,items,now){
  }).filter(Boolean).join('   /   ');
 }
 function updateTaskView(data,now){
+ if(typeof drawHideoutNeeds==='function')drawHideoutNeeds(data);
  const roster=$('#taskRoster');
  if(roster){
   const html=taskRosterHTML(book.taskRoster,now);

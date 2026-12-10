@@ -1,30 +1,26 @@
-import unittest
+import os,unittest
 from unittest.mock import patch
 import relay_addon as addon
+import relay_input as inputs
 
 class RelayTests(unittest.TestCase):
-    def setUp(self):
-        self.addCleanup(setattr,addon,'_pending',0)
-        addon._pending=0
-
-    @patch('relay_addon.subprocess.Popen')
-    @patch('relay_addon.Path.is_file',return_value=True)
-    @patch('relay_addon.running',return_value=False)
-    def test_manual_start(self,running,exists,launch):
-        self.assertEqual(addon.status()['state'],'off')
-        launch.assert_not_called()
-        for _ in range(2):
-            self.assertEqual(addon.status(True)['state'],'starting')
-        launch.assert_called_once_with([str(addon.EXE)],cwd=addon.EXE.parent)
-        running.return_value=True
-        self.assertEqual(addon.status(True)['state'],'running')
-        launch.assert_called_once()
-
-    @patch('relay_addon.subprocess.Popen',side_effect=OSError)
-    @patch('relay_addon.Path.is_file',return_value=False)
-    @patch('relay_addon.running',return_value=False)
-    def test_unavailable(self,running,exists,launch):
-        self.assertEqual(addon.status(True)['state'],'missing')
-        launch.assert_not_called()
-        exists.return_value=True
-        self.assertEqual(addon.status(True)['state'],'error')
+    def tearDown(self):
+        addon.status(stop=True)
+    def test_session_switch(self):
+        self.assertEqual(addon.status(stop=True)['state'],'off')
+        self.assertFalse(addon.enabled(None))
+        with patch.dict(os.environ,XPL_INPUT=addon.event_name()),patch.object(addon,'running',return_value=False):
+            self.assertFalse(inputs.lab())
+            self.assertEqual(addon.status(start=True)['state'],'running')
+            self.assertTrue(inputs.lab())
+            self.assertFalse(addon.enabled(addon.event_name()+'-other'))
+            self.assertEqual(addon.status(stop=True)['state'],'off')
+            self.assertFalse(inputs.lab())
+    def test_legacy_stop(self):
+        with patch.dict(os.environ,XPL_INPUT=addon.event_name()),patch.object(addon,'running',return_value=True),patch('builtins.open',side_effect=OSError):
+            addon.status(start=True)
+            self.assertFalse(inputs.lab())
+    def test_no_access(self):
+        with patch.object(addon,'kernel',side_effect=OSError):
+            self.assertFalse(addon.enabled('missing'))
+            self.assertEqual(addon.status(start=True)['state'],'error')
